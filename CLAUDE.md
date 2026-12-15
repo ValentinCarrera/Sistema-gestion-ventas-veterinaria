@@ -1,0 +1,55 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Proyecto
+
+Aplicación web de gestión para una veterinaria: productos y stock, servicios, turnos, ventas y reportes mensuales. ASP.NET Core MVC (.NET 8), EF Core 8 y SQL Server. El código, la interfaz y los mensajes de commit están en español.
+
+## Comandos
+
+Desde la raíz del repositorio (la ruta contiene espacios: usar comillas):
+
+```powershell
+dotnet build Veterinaria-AppWeb.sln
+dotnet run --project Veterinaria-AppWeb --launch-profile https   # https://localhost:7015, http://localhost:5067
+```
+
+No hay proyecto de tests ni linter. El build muestra advertencias de nulabilidad (CS8618, CS8602, CS8601) que ya existían.
+
+Migraciones (requieren `dotnet tool install --global dotnet-ef --version 8.*`):
+
+```powershell
+dotnet ef migrations add NombreEnEspañol --project Veterinaria-AppWeb
+dotnet ef database update --project Veterinaria-AppWeb
+```
+
+En la Consola del Administrador de paquetes de Visual Studio, los equivalentes son `Add-Migration` y `Update-Database`.
+
+La app usa la base `NewDBVeterinaria` en `localhost\SQLEXPRESS` con autenticación de Windows (`VeterinariaConnection` en `appsettings.json`). Las migraciones no se aplican al iniciar.
+
+Si `git` no está en el PATH, Visual Studio 2022 incluye uno en `Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\Git\cmd\git.exe`, dentro de su carpeta de instalación.
+
+## Arquitectura
+
+No hay capa de servicios ni repositorios: los controladores usan `VeterinariaContext` directamente y contienen las reglas de negocio. No hay autenticación.
+
+- Los formularios usan ViewModels, con mapeo manual hacia las entidades. Algunas vistas de lectura (Ventas, Turnos) reciben la entidad directamente. Al agregar un campo a una entidad hay que revisar cada mapeo del controlador.
+- Los formularios de Create y Edit comparten un parcial sin guion bajo inicial (`ProductoForm`, `ServicioForm`, `TurnoForm`).
+- Los ViewModels con combos (`SelectListItem`) deben recargarlos antes de volver a mostrar la vista por un error de validación.
+- Las claves siguen el patrón `Id_Xxx`, con mayúsculas inconsistentes (`Id_Producto` en `Producto`, `Id_producto` en `DetalleVenta`). El DbSet de servicios es `Servicio`, en singular.
+
+### Reglas que abarcan varios archivos
+
+- **Baja lógica de productos:** eliminar un producto pone `Activo = false`; `Reactivar` lo revierte. Las consultas que ofrecen productos para vender deben filtrar por `Activo`. Los servicios y turnos sí se borran físicamente, y un servicio usado en ventas no se puede eliminar.
+- **Stock y ventas:** `VentasController.Create` suma las cantidades por producto, valida y descuenta con un `ExecuteUpdateAsync` condicionado al stock, dentro de una transacción. Eliminar una venta repone el stock. Cualquier cambio en ventas debe mantener ambas partes consistentes.
+- **Detalle de venta:** cada renglón es un producto o un servicio; las dos FK son opcionales y la exclusión solo se aplica en el JavaScript de `Views/Ventas/Create.cshtml`. El precio unitario se ingresa a mano, y el total se calcula en el servidor.
+- **Renglones dinámicos:** `Views/Ventas/Create.cshtml` clona una plantilla con `Detalles[__index__]` y reindexa los `name` e `id` al agregar o quitar, para que funcione el model binding. Al cambiar `DetalleVentaForm.cshtml` hay que conservar las clases que usa ese script (`detalle-venta`, `producto-select`, `servicio-select`, `btn-remove-item`).
+- **Formas de pago:** son strings literales ("Efectivo", "Débito", "Crédito", "Transferencia") repetidos en `VentasController`, `ReportesController` y los ViewModels de reportes. Agregar una requiere actualizar todos.
+- **Turnos:** debe haber al menos 60 minutos entre turnos del mismo día (`BUFFER_MINUTOS`). La validación está duplicada en Create y Edit.
+- **Cultura:** `Program.cs` fuerza `es-AR` con punto como separador decimal, para que coincida con los `<input type="number">`. Cambiarlo rompe el binding de precios.
+
+### Problemas conocidos
+
+- Las ventas no se editan: para corregir una se elimina y se vuelve a cargar, y la nueva queda con la fecha actual.
+- La migración `AgregarCampoActivoProducto` usa `defaultValue: false`: al aplicarla, los productos existentes quedan inactivos.

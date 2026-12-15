@@ -327,7 +327,7 @@ namespace Veterinaria_AppWeb.Controllers
 
             await _context.SaveChangesAsync();
 
-            TempData["Msg"] = $"Se actualizó el stock de {producto.Nombre}. Stock actual: {producto.Stock}";
+            TempData["SuccessMessage"] = $"✅ Se actualizó el stock de {producto.Nombre}. Stock actual: {producto.Stock}";
             return RedirectToAction(nameof(Index));
         }
 
