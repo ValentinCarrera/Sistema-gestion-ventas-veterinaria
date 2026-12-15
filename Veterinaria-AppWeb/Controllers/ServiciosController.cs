@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Veterinaria_AppWeb.Data;
 using Veterinaria_AppWeb.Models;
 using Veterinaria_AppWeb.ViewModels;
@@ -15,34 +16,55 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Servicios
-        public IActionResult Index()
+        // estado: "activos" (por defecto), "inactivos" o "todos"
+        public async Task<IActionResult> Index(string? search, string? estado)
         {
-            var servicios = _context.Servicio
+            var query = _context.Servicio.AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                query = query.Where(s =>
+                    s.Nombre!.Contains(search) ||
+                    (s.Descripcion != null && s.Descripcion.Contains(search)));
+            }
+
+            switch (estado)
+            {
+                case "inactivos":
+                    query = query.Where(s => !s.Activo);
+                    break;
+                case "todos":
+                    break;
+                default:
+                    estado = "activos";
+                    query = query.Where(s => s.Activo);
+                    break;
+            }
+
+            var servicios = await query
                 .Select(s => new ServicioViewModel
                 {
                     Id_Servicio = s.Id_Servicio,
                     Nombre = s.Nombre,
-                    Descripcion = s.Descripcion
-                }).ToList();
+                    Descripcion = s.Descripcion,
+                    Activo = s.Activo
+                })
+                .ToListAsync();
+
+            // Para mantener el texto en la caja de búsqueda y el filtro elegido
+            ViewBag.Search = search;
+            ViewBag.Estado = estado;
 
             return View(servicios);
         }
 
         // GET: Servicios/Details
-        public IActionResult Details(int id)
+        public async Task<IActionResult> Details(int id)
         {
-            var servicio = _context.Servicio
-                .Where(s => s.Id_Servicio == id)
-                .Select(s => new ServicioViewModel
-                {
-                    Id_Servicio = s.Id_Servicio,
-                    Nombre = s.Nombre,
-                    Descripcion = s.Descripcion
-                }).FirstOrDefault();
-
+            var servicio = await _context.Servicio.FindAsync(id);
             if (servicio == null) return NotFound();
 
-            return View(servicio);
+            return View(MapearViewModel(servicio));
         }
 
         // GET: Servicios/Create
@@ -54,99 +76,117 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Servicios/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Create(ServicioViewModel model)
+        public async Task<IActionResult> Create(ServicioViewModel model)
         {
-            if (ModelState.IsValid)
-            {
-                var servicio = new Servicio
-                {
-                    Nombre = model.Nombre,
-                    Descripcion = model.Descripcion
-                };
+            if (!ModelState.IsValid) return View(model);
 
-                _context.Servicio.Add(servicio);
-                _context.SaveChanges();
-                return RedirectToAction(nameof(Index));
+            var nombreNormalizado = model.Nombre!.Trim().ToUpper();
+            var existente = await _context.Servicio
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Nombre!.ToUpper() == nombreNormalizado);
+
+            if (existente != null)
+            {
+                ModelState.AddModelError("Nombre", existente.Activo
+                    ? "Ya existe un servicio con ese nombre."
+                    : "Ya existe un servicio inactivo con ese nombre. Podés reactivarlo desde Servicios, filtrando por Inactivos.");
+                return View(model);
             }
 
-            return View(model);
+            _context.Servicio.Add(new Servicio
+            {
+                Nombre = model.Nombre.Trim(),
+                Descripcion = model.Descripcion
+            });
+            await _context.SaveChangesAsync();
+
+            return RedirectToAction(nameof(Index));
         }
 
         // GET: Servicios/Edit
-        public IActionResult Edit(int id)
+        public async Task<IActionResult> Edit(int id)
         {
-            var servicio = _context.Servicio.Find(id);
+            var servicio = await _context.Servicio.FindAsync(id);
             if (servicio == null) return NotFound();
 
-            var model = new ServicioViewModel
-            {
-                Id_Servicio = servicio.Id_Servicio,
-                Nombre = servicio.Nombre,
-                Descripcion = servicio.Descripcion
-            };
-
-            return View(model);
+            return View(MapearViewModel(servicio));
         }
 
         // POST: Servicios/Edit
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Edit(int id, ServicioViewModel model)
+        public async Task<IActionResult> Edit(int id, ServicioViewModel model)
         {
             if (id != model.Id_Servicio) return NotFound();
+            if (!ModelState.IsValid) return View(model);
 
-            if (ModelState.IsValid)
+            var nombreNormalizado = model.Nombre!.Trim().ToUpper();
+            var existe = await _context.Servicio
+                .AnyAsync(s => s.Id_Servicio != id && s.Nombre!.ToUpper() == nombreNormalizado);
+
+            if (existe)
             {
-                var servicio = _context.Servicio.Find(id);
-                if (servicio == null) return NotFound();
-
-                servicio.Nombre = model.Nombre;
-                servicio.Descripcion = model.Descripcion;
-
-                _context.SaveChanges();
-                return RedirectToAction(nameof(Index));
+                ModelState.AddModelError("Nombre", "Ya existe otro servicio con ese nombre.");
+                return View(model);
             }
 
-            return View(model);
+            var servicio = await _context.Servicio.FindAsync(id);
+            if (servicio == null) return NotFound();
+
+            servicio.Nombre = model.Nombre.Trim();
+            servicio.Descripcion = model.Descripcion;
+            await _context.SaveChangesAsync();
+
+            return RedirectToAction(nameof(Index));
         }
 
         // GET: Servicios/Delete
-        public IActionResult Delete(int id)
+        public async Task<IActionResult> Delete(int id)
         {
-            var servicio = _context.Servicio
-                .Where(s => s.Id_Servicio == id)
-                .Select(s => new ServicioViewModel
-                {
-                    Id_Servicio = s.Id_Servicio,
-                    Nombre = s.Nombre,
-                    Descripcion = s.Descripcion
-                }).FirstOrDefault();
-
+            var servicio = await _context.Servicio.FindAsync(id);
             if (servicio == null) return NotFound();
 
-            return View(servicio);
+            return View(MapearViewModel(servicio));
         }
 
         // POST: Servicios/Delete
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
-        public IActionResult DeleteConfirmed(int id)
+        public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            var servicio = _context.Servicio.Find(id);
+            var servicio = await _context.Servicio.FindAsync(id);
             if (servicio == null) return NotFound();
 
-            // Verificar si el servicio está siendo usado en alguna venta
-            bool tieneVentas = _context.DetallesVenta.Any(d => d.Id_servicio == id);
-            if (tieneVentas)
-            {
-                TempData["ErrorMessage"] = "No se puede eliminar este servicio porque ya fue utilizado en una o más ventas.";
-                return RedirectToAction(nameof(Index));
-            }
+            // En lugar de eliminar, lo desactivamos: se conservan sus ventas y turnos
+            servicio.Activo = false;
+            await _context.SaveChangesAsync();
 
-            _context.Servicio.Remove(servicio);
-            _context.SaveChanges();
-            TempData["SuccessMessage"] = "Servicio eliminado correctamente.";
+            TempData["SuccessMessage"] = "✅ Servicio desactivado correctamente.";
             return RedirectToAction(nameof(Index));
         }
+
+        // POST: Servicios/Reactivar
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Reactivar(int id, string? search, string? estado)
+        {
+            var servicio = await _context.Servicio.FindAsync(id);
+            if (servicio == null) return NotFound();
+
+            servicio.Activo = true;
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"✅ {servicio.Nombre} se reactivó correctamente.";
+            // Volver al mismo filtro para poder seguir reactivando
+            return RedirectToAction(nameof(Index), new { search, estado });
+        }
+
+        private static ServicioViewModel MapearViewModel(Servicio servicio) => new()
+        {
+            Id_Servicio = servicio.Id_Servicio,
+            Nombre = servicio.Nombre,
+            Descripcion = servicio.Descripcion,
+            Activo = servicio.Activo
+        };
     }
 }

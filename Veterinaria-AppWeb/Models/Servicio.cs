@@ -13,5 +13,7 @@ namespace Veterinaria_AppWeb.Models
 
         [StringLength(200)]
         public string? Descripcion { get; set; }
+
+        public bool Activo { get; set; } = true;
     }
 }

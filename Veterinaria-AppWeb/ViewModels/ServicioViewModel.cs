@@ -12,5 +12,8 @@ namespace Veterinaria_AppWeb.ViewModels
 
         [StringLength(200, ErrorMessage = "La descripción no puede superar los 200 caracteres")]
         public string? Descripcion { get; set; }
+
+        // Solo para mostrar el estado: no se edita desde el formulario
+        public bool Activo { get; set; } = true;
     }
 }

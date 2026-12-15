@@ -128,6 +128,29 @@ namespace Veterinaria_AppWeb.Controllers
                 }
             }
 
+            // Los servicios no tienen stock: solo se valida que existan y estén activos
+            var idsServicios = detallesValidos
+                .Where(d => d.Id_servicio.HasValue)
+                .Select(d => d.Id_servicio!.Value)
+                .Distinct()
+                .ToList();
+
+            foreach (var idServicio in idsServicios)
+            {
+                var servicio = await _context.Servicio
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id_Servicio == idServicio);
+
+                if (servicio == null)
+                {
+                    ModelState.AddModelError("", "El servicio seleccionado no existe.");
+                }
+                else if (!servicio.Activo)
+                {
+                    ModelState.AddModelError("", $"El servicio {servicio.Nombre} está inactivo y no se puede vender.");
+                }
+            }
+
             if (!ModelState.IsValid)
             {
                 return RecargarYVolver(vm);
@@ -271,6 +294,7 @@ namespace Veterinaria_AppWeb.Controllers
 
         private List<SelectListItem> GetServiciosSelectList() =>
             _context.Servicio
+                .Where(s => s.Activo)
                 .Select(s => new SelectListItem
                 {
                     Value = s.Id_Servicio.ToString(),

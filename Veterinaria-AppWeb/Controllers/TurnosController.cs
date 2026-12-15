@@ -68,6 +68,12 @@ namespace Veterinaria_AppWeb.Controllers
 
             if (!ModelState.IsValid) return View(vm);
 
+            if (!await _context.Servicio.AnyAsync(s => s.Id_Servicio == vm.Id_Servicio && s.Activo))
+            {
+                ModelState.AddModelError("Id_Servicio", "El servicio seleccionado no existe o está inactivo.");
+                return View(vm);
+            }
+
             // Validación de conflictos (traigo los turnos del día y chequeo en memoria) 
             var turnosDia = await _context.Turnos
                 .Where(t => t.Dia == vm.Dia)
@@ -124,7 +130,7 @@ namespace Veterinaria_AppWeb.Controllers
                 Dia = turno.Dia,
                 Horario = turno.Horario,
                 Id_Servicio = turno.Id_Servicio,
-                ServiciosDisponibles = GetServiciosSelectList()
+                ServiciosDisponibles = GetServiciosSelectList(turno.Id_Servicio)
             };
             return View(vm);
         }
@@ -134,10 +140,22 @@ namespace Veterinaria_AppWeb.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, TurnoViewModel vm)
         {
-            vm.ServiciosDisponibles = GetServiciosSelectList();
-
             if (id != vm.Id_Turno) return NotFound();
+
+            var turno = await _context.Turnos.FindAsync(id);
+            if (turno == null) return NotFound();
+
+            vm.ServiciosDisponibles = GetServiciosSelectList(turno.Id_Servicio);
+
             if (!ModelState.IsValid) return View(vm);
+
+            // Un turno puede conservar su servicio aunque se haya desactivado, pero no pasar a otro inactivo
+            if (vm.Id_Servicio != turno.Id_Servicio &&
+                !await _context.Servicio.AnyAsync(s => s.Id_Servicio == vm.Id_Servicio && s.Activo))
+            {
+                ModelState.AddModelError("Id_Servicio", "El servicio seleccionado no existe o está inactivo.");
+                return View(vm);
+            }
 
             // Conflicto: considerar otros turnos del día excluyendo el actual
             var turnosDia = await _context.Turnos
@@ -154,9 +172,6 @@ namespace Veterinaria_AppWeb.Controllers
                     return View(vm);
                 }
             }
-
-            var turno = await _context.Turnos.FindAsync(id);
-            if (turno == null) return NotFound();
 
             turno.NombreCliente = vm.NombreCliente;
             turno.Telefono = vm.Telefono;
@@ -192,10 +207,11 @@ namespace Veterinaria_AppWeb.Controllers
             return RedirectToAction(nameof(Index));
         }
 
-        // Helper: lista de servicios para dropdown
-        private List<SelectListItem> GetServiciosSelectList()
+        // Helper: servicios activos para el dropdown, más el que ya tiene el turno al editar
+        private List<SelectListItem> GetServiciosSelectList(int? idServicioActual = null)
         {
             return _context.Servicio
+                .Where(s => s.Activo || s.Id_Servicio == idServicioActual)
                 .OrderBy(s => s.Nombre)
                 .Select(s => new SelectListItem
                 {

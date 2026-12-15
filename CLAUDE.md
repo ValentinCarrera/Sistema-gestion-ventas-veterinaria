@@ -41,7 +41,7 @@ No hay capa de servicios ni repositorios: los controladores usan `VeterinariaCon
 
 ### Reglas que abarcan varios archivos
 
-- **Baja lógica de productos:** eliminar un producto pone `Activo = false`; `Reactivar` lo revierte. Las consultas que ofrecen productos para vender deben filtrar por `Activo`. Los servicios y turnos sí se borran físicamente, y un servicio usado en ventas no se puede eliminar.
+- **Baja lógica de productos y servicios:** la acción Delete pone `Activo = false`; `Reactivar` lo revierte. Los combos de ventas y turnos deben filtrar por `Activo`, y el POST lo vuelve a validar. Al editar un turno se conserva su servicio aunque esté inactivo. No borrar servicios físicamente: la FK de `Turno` borra en cascada. Los turnos y ventas sí se borran físicamente.
 - **Stock y ventas:** `VentasController.Create` suma las cantidades por producto, valida y descuenta con un `ExecuteUpdateAsync` condicionado al stock, dentro de una transacción. Eliminar una venta repone el stock. Cualquier cambio en ventas debe mantener ambas partes consistentes.
 - **Detalle de venta:** cada renglón es un producto o un servicio; las dos FK son opcionales y la exclusión solo se aplica en el JavaScript de `Views/Ventas/Create.cshtml`. El precio unitario se ingresa a mano, y el total se calcula en el servidor.
 - **Renglones dinámicos:** `Views/Ventas/Create.cshtml` clona una plantilla con `Detalles[__index__]` y reindexa los `name` e `id` al agregar o quitar, para que funcione el model binding. Al cambiar `DetalleVentaForm.cshtml` hay que conservar las clases que usa ese script (`detalle-venta`, `producto-select`, `servicio-select`, `btn-remove-item`).

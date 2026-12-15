@@ -1,31 +1,90 @@
 ﻿@model IEnumerable<Veterinaria_AppWeb.ViewModels.ServicioViewModel>
+@{
+    ViewData["Title"] = "Servicios";
+    var estado = (string)ViewBag.Estado;
+    var search = (string?)ViewBag.Search;
+}
 
-<h2>Servicios</h2>
+<h1>Servicios</h1>
 
 <p>
-    <a asp-action="Create" class="btn btn-success">➕ Nuevo Servicio</a>
+    <a class="btn btn-primary" asp-action="Create">Crear nuevo servicio</a>
 </p>
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger">@TempData["ErrorMessage"]</div>
+}
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success">@TempData["SuccessMessage"]</div>
+}
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <a class="nav-link @(estado == "activos" ? "active" : "")" asp-action="Index" asp-route-estado="activos" asp-route-search="@search">Activos</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(estado == "inactivos" ? "active" : "")" asp-action="Index" asp-route-estado="inactivos" asp-route-search="@search">Inactivos</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(estado == "todos" ? "active" : "")" asp-action="Index" asp-route-estado="todos" asp-route-search="@search">Todos</a>
+    </li>
+</ul>
+
+<form method="get" class="row g-2 mb-3">
+    <input type="hidden" name="estado" value="@estado" />
+    <div class="col-auto">
+        <input type="text" name="search" class="form-control"
+               placeholder="Buscar por nombre o descripción"
+               value="@search" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary">Buscar</button>
+        <a asp-action="Index" asp-route-estado="@estado" class="btn btn-outline-secondary">Limpiar</a>
+    </div>
+</form>
 
 <table class="table table-striped">
     <thead>
         <tr>
-            <th>@Html.DisplayNameFor(model => model.Nombre)</th>
-            <th>@Html.DisplayNameFor(model => model.Descripcion)</th>
-            <th>Acciones</th>
+            <th>Nombre</th>
+            <th>Descripción</th>
+            <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var item in Model)
+        @foreach (var s in Model)
         {
             <tr>
-                <td>@item.Nombre</td>
-                <td>@item.Descripcion</td>
                 <td>
-                    <a asp-action="Details" asp-route-id="@item.Id_Servicio" class="btn btn-info btn-sm">👁️ Ver</a>
-                    <a asp-action="Edit" asp-route-id="@item.Id_Servicio" class="btn btn-warning btn-sm">✏️ Editar</a>
-                    <a asp-action="Delete" asp-route-id="@item.Id_Servicio" class="btn btn-danger btn-sm">🗑️ Eliminar</a>
+                    @s.Nombre
+                    @if (!s.Activo)
+                    {
+                        <span class="badge bg-secondary">Inactivo</span>
+                    }
+                </td>
+                <td>@s.Descripcion</td>
+                <td>
+                    <a class="btn btn-sm btn-info" asp-action="Details" asp-route-id="@s.Id_Servicio">Ver</a>
+                    <a class="btn btn-sm btn-warning" asp-action="Edit" asp-route-id="@s.Id_Servicio">Editar</a>
+                    @if (s.Activo)
+                    {
+                        <a class="btn btn-sm btn-danger" asp-action="Delete" asp-route-id="@s.Id_Servicio">Desactivar</a>
+                    }
+                    else
+                    {
+                        <form asp-action="Reactivar" asp-route-id="@s.Id_Servicio" method="post" class="d-inline">
+                            <input type="hidden" name="search" value="@search" />
+                            <input type="hidden" name="estado" value="@estado" />
+                            <button type="submit" class="btn btn-sm btn-success">Reactivar</button>
+                        </form>
+                    }
                 </td>
             </tr>
+        }
+        @if (!Model.Any())
+        {
+            <tr><td colspan="3" class="text-center">No hay servicios para mostrar.</td></tr>
         }
     </tbody>
 </table>
