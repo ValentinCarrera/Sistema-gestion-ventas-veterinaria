@@ -67,6 +67,9 @@ namespace Veterinaria_AppWeb.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id_Producto"));
 
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Categoria")
                         .IsRequired()
                         .HasMaxLength(50)

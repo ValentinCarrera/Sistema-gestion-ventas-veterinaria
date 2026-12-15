@@ -81,45 +81,13 @@ namespace Veterinaria_AppWeb.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(VentaViewModel vm)
         {
-            // 1) Verificar stock ANTES de cualquier ModelState.IsValid
-            //    (por si el modelo es válido pero el stock no)
-            var detallesProductos = vm.Detalles
-                .Where(d => d.Id_producto.HasValue && d.Cantidad > 0)
-                .ToList();
-
-            foreach (var d in detallesProductos)
-            {
-                var producto = await _context.Productos
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(p => p.Id_Producto == d.Id_producto.Value);
-
-                if (producto == null)
-                {
-                    ModelState.AddModelError("",
-                        $"El producto seleccionado no existe.");
-                    continue;
-                }
-
-                if (d.Cantidad > producto.Stock)
-                {
-                    ModelState.AddModelError("", $"Stock insuficiente para {producto.Nombre}. Disponible: {producto.Stock}");
-                }
-            }
-
-            // 2) Si ya hubo errores de stock, recargar combos y volver
+            // 1) Validaciones del formulario
             if (!ModelState.IsValid)
             {
                 return RecargarYVolver(vm);
             }
 
-            //  Validar modelo completo
-            if (!ModelState.IsValid)
-            {
-                return RecargarYVolver(vm);
-            }
-
-            // 4) Filtrar ítems válidos (producto o servicio)
-            // exige que al menos un producto o servicio esté elegido y que cantidad y precio sean correctos
+            // 2) Filtrar ítems válidos: un producto o servicio elegido, con cantidad y precio correctos
             var detallesValidos = vm.Detalles
                 .Where(d =>
                     (d.Id_producto.HasValue || d.Id_servicio.HasValue) && d.Cantidad > 0 && d.PrecioUnitario >= 0)
@@ -131,45 +99,80 @@ namespace Veterinaria_AppWeb.Controllers
                 return RecargarYVolver(vm);
             }
 
-            // 5) Crear la venta
+            // 3) Validar productos sumando la cantidad de todos los renglones del mismo producto
+            var cantidadPorProducto = detallesValidos
+                .Where(d => d.Id_producto.HasValue)
+                .GroupBy(d => d.Id_producto!.Value)
+                .Select(g => new { IdProducto = g.Key, Cantidad = g.Sum(d => (long)d.Cantidad) })
+                .OrderBy(x => x.IdProducto)
+                .ToList();
+
+            foreach (var item in cantidadPorProducto)
+            {
+                var producto = await _context.Productos
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id_Producto == item.IdProducto);
+
+                if (producto == null)
+                {
+                    ModelState.AddModelError("", "El producto seleccionado no existe.");
+                }
+                else if (!producto.Activo)
+                {
+                    ModelState.AddModelError("", $"El producto {producto.Nombre} está inactivo y no se puede vender.");
+                }
+                else if (item.Cantidad > producto.Stock)
+                {
+                    ModelState.AddModelError("",
+                        $"Stock insuficiente para {producto.Nombre}. Pedido: {item.Cantidad}. Disponible: {producto.Stock}");
+                }
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return RecargarYVolver(vm);
+            }
+
+            // 4) Guardar todo en una transacción: si algo falla, no queda nada a medias
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+
+            // El descuento se hace en la base y solo si todavía alcanza el stock,
+            // por si otra venta se registró después de la validación anterior
+            foreach (var item in cantidadPorProducto)
+            {
+                var cantidad = (int)item.Cantidad; // ya validada contra el stock, que es int
+                var actualizados = await _context.Productos
+                    .Where(p => p.Id_Producto == item.IdProducto && p.Activo && p.Stock >= cantidad)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock - cantidad));
+
+                if (actualizados == 0)
+                {
+                    await transaccion.RollbackAsync();
+                    ModelState.AddModelError("",
+                        "El stock cambió mientras se registraba la venta. Revise las cantidades e intente de nuevo.");
+                    return RecargarYVolver(vm);
+                }
+            }
+
             var venta = new Venta
             {
                 Fecha = DateTime.Now,
                 FormaDePago = vm.FormaDePago,
-                MontoTotal = detallesValidos.Sum(d => d.Cantidad * d.PrecioUnitario)
-            };
-
-            _context.Ventas.Add(venta);
-            await _context.SaveChangesAsync();
-
-            // 6) Crear detalles y si es producto descontar stock
-            foreach (var d in detallesValidos)
-            {
-                var detalle = new DetalleVenta
+                MontoTotal = detallesValidos.Sum(d => d.Cantidad * d.PrecioUnitario),
+                Detalles = detallesValidos.Select(d => new DetalleVenta
                 {
-                    Id_venta = venta.Id_venta,
                     Id_producto = d.Id_producto,
                     Id_servicio = d.Id_servicio,
                     Cantidad = d.Cantidad,
                     PrecioUnitario = d.PrecioUnitario,
                     Subtotal = d.Cantidad * d.PrecioUnitario
-                };
-                _context.DetallesVenta.Add(detalle);
+                }).ToList()
+            };
 
-                if (d.Id_producto.HasValue)
-                {
-                    var producto = await _context.Productos
-                        .FirstOrDefaultAsync(p => p.Id_Producto == d.Id_producto.Value);
-
-                    if (producto != null)
-                    {
-                        // Evita stock negativo
-                        producto.Stock = Math.Max(0, producto.Stock - d.Cantidad);
-                    }
-                }
-            }
-
+            _context.Ventas.Add(venta);
             await _context.SaveChangesAsync();
+            await transaccion.CommitAsync();
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -257,13 +260,14 @@ namespace Veterinaria_AppWeb.Controllers
             };
 
         private List<SelectListItem> GetProductosSelectList() =>
-            _context.Productos
-                .Select(p => new SelectListItem
-                {
-                    Value = p.Id_Producto.ToString(),
-                    Text = $"{p.Nombre} (Stock: {p.Stock} Precio: ${p.Precio} )"
-                })
-                .ToList();
+    _context.Productos
+        .Where(p => p.Activo && p.Stock > 0) // 🔥 ACTIVO + CON STOCK
+        .Select(p => new SelectListItem
+        {
+            Value = p.Id_Producto.ToString(),
+            Text = $"{p.Nombre} (Stock: {p.Stock} - ${p.Precio})"
+        })
+        .ToList();
 
         private List<SelectListItem> GetServiciosSelectList() =>
             _context.Servicio

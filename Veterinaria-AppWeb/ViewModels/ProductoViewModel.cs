@@ -22,5 +22,8 @@ namespace Veterinaria_AppWeb.ViewModels
         [Range(typeof(decimal), "0", "9999999999", ErrorMessage = "El precio debe ser 0 o mayor")]
         [DataType(DataType.Currency)]
         public decimal Precio { get; set; }
+
+        // Solo para mostrar el estado: no se edita desde el formulario
+        public bool Activo { get; set; } = true;
     }
 }

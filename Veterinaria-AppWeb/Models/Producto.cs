@@ -23,5 +23,7 @@ namespace Veterinaria_AppWeb.Models
         [Column(TypeName = "decimal(18,2)")]
         public decimal Precio { get; set; }
 
+        public bool Activo { get; set; } = true;
+
     }
 }

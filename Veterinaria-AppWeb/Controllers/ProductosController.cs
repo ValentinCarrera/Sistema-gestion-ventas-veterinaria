@@ -18,7 +18,8 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Producto
-        public async Task<IActionResult> Index(string search)
+        // estado: "activos" (por defecto), "inactivos" o "todos"
+        public async Task<IActionResult> Index(string? search, string? estado)
         {
             var query = _context.Productos.AsQueryable();
 
@@ -29,6 +30,19 @@ namespace Veterinaria_AppWeb.Controllers
                     p.Categoria.Contains(search));
             }
 
+            switch (estado)
+            {
+                case "inactivos":
+                    query = query.Where(p => !p.Activo);
+                    break;
+                case "todos":
+                    break;
+                default:
+                    estado = "activos";
+                    query = query.Where(p => p.Activo);
+                    break;
+            }
+
             var productos = await query
                 .Select(p => new ProductoViewModel
                 {
@@ -36,12 +50,14 @@ namespace Veterinaria_AppWeb.Controllers
                     Nombre = p.Nombre,
                     Categoria = p.Categoria,
                     Stock = p.Stock,
-                    Precio = p.Precio
+                    Precio = p.Precio,
+                    Activo = p.Activo
                 })
                 .ToListAsync();
 
-            // Para mantener el texto en la caja de búsqueda
+            // Para mantener el texto en la caja de búsqueda y el filtro elegido
             ViewBag.Search = search;
+            ViewBag.Estado = estado;
 
             return View(productos);
         }
@@ -60,12 +76,15 @@ namespace Veterinaria_AppWeb.Controllers
             if (!ModelState.IsValid) return View(viewModel);
 
             var nombreNormalizado = viewModel.Nombre?.Trim().ToUpper();
-            var existe = await _context.Productos
-                                       .AnyAsync(p => p.Nombre.ToUpper() == nombreNormalizado);
+            var existente = await _context.Productos
+                                          .AsNoTracking()
+                                          .FirstOrDefaultAsync(p => p.Nombre.ToUpper() == nombreNormalizado);
 
-            if (existe)
+            if (existente != null)
             {
-                ModelState.AddModelError("Nombre", "Ya existe un producto con ese nombre.");
+                ModelState.AddModelError("Nombre", existente.Activo
+                    ? "Ya existe un producto con ese nombre."
+                    : "Ya existe un producto inactivo con ese nombre. Podés reactivarlo desde Productos, filtrando por Inactivos.");
                 return View(viewModel);
             }
 
@@ -189,7 +208,8 @@ namespace Veterinaria_AppWeb.Controllers
                 Nombre = producto.Nombre,
                 Categoria = producto.Categoria,
                 Stock = producto.Stock,
-                Precio = producto.Precio
+                Precio = producto.Precio,
+                Activo = producto.Activo
             };
 
             return View(viewModel);
@@ -226,19 +246,31 @@ namespace Veterinaria_AppWeb.Controllers
             if (producto == null)
                 return NotFound();
 
-            // 🔒 Verificar si el producto está asociado a alguna venta
-            bool tieneVentas = _context.DetallesVenta.Any(d => d.Id_servicio == id);
-            if (tieneVentas)
-            {
-                TempData["ErrorMessage"] = "⚠️ No se puede eliminar este producto porque ya fue utilizado en una o más ventas.";
-                return RedirectToAction(nameof(Index));
-            }
+            // 🔒 En lugar de eliminar, lo desactivamos
+            producto.Activo = false;
 
-            _context.Productos.Remove(producto);
+            _context.Productos.Update(producto);
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "✅ Producto eliminado correctamente.";
+            TempData["SuccessMessage"] = "✅ Producto desactivado correctamente.";
             return RedirectToAction(nameof(Index));
+        }
+
+        // POST: Productos/Reactivar
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Reactivar(int id, string? search, string? estado)
+        {
+            var producto = await _context.Productos.FindAsync(id);
+            if (producto == null)
+                return NotFound();
+
+            producto.Activo = true;
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"✅ {producto.Nombre} se reactivó correctamente.";
+            // Volver al mismo filtro para poder seguir reactivando
+            return RedirectToAction(nameof(Index), new { search, estado });
         }
 
         private bool ProductoExists(int id)

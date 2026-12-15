@@ -1,11 +1,12 @@
 ﻿@model Veterinaria_AppWeb.ViewModels.ProductoViewModel
 @{
-    ViewData["Title"] = "Eliminar Producto";
+    ViewData["Title"] = "Desactivar Producto";
 }
 
-<h1 class="mb-4 text-danger">Eliminar producto</h1>
+<h1 class="mb-4 text-danger">Desactivar producto</h1>
 
-<p class="text-danger">¿Seguro que querés eliminar este producto?</p>
+<p class="text-danger">¿Seguro que querés desactivar este producto?</p>
+<p class="text-muted">No se va a poder vender, pero se conserva en el historial y podés reactivarlo cuando quieras.</p>
 
 <dl class="row">
     <dt class="col-sm-2">Nombre</dt>
@@ -21,7 +22,7 @@
 <form asp-action="Delete" method="post">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="Id_Producto" />
-    <button type="submit" class="btn btn-danger">Eliminar</button>
+    <button type="submit" class="btn btn-danger">Desactivar</button>
     <a asp-action="Index" class="btn btn-secondary">Cancelar</a>
 </form>
 
