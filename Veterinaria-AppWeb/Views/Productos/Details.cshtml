@@ -23,6 +23,9 @@
 </dl>
 
 <p>
-    <a asp-action="Edit" asp-route-id="@Model.Id_Producto" class="btn btn-warning">Editar</a>
+    @if (User.IsInRole(Roles.Administrador))
+    {
+        <a asp-action="Edit" asp-route-id="@Model.Id_Producto" class="btn btn-warning">Editar</a>
+    }
     <a asp-action="Index" class="btn btn-secondary">Volver</a>
 </p>

@@ -1,10 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Veterinaria_AppWeb.Models;
-using System.Collections.Generic;
 
 namespace Veterinaria_AppWeb.Data
 {
-    public class VeterinariaContext : DbContext
+    // Hereda de IdentityDbContext: incluye las tablas AspNetUsers, AspNetRoles, etc.
+    public class VeterinariaContext : IdentityDbContext<Usuario>
     {
         public VeterinariaContext(DbContextOptions<VeterinariaContext> options) : base(options) { }
 
@@ -13,7 +14,5 @@ namespace Veterinaria_AppWeb.Data
         public DbSet<Turno> Turnos { get; set; }
         public DbSet<Venta> Ventas { get; set; }
         public DbSet<DetalleVenta> DetallesVenta { get; set; }
-
-
     }
 }

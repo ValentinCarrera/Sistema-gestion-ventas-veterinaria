@@ -7,9 +7,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using Veterinaria_AppWeb.Data;
 using Veterinaria_AppWeb.ViewModels;
+using Microsoft.AspNetCore.Authorization;
+using Veterinaria_AppWeb.Seguridad;
 
 namespace Veterinaria_AppWeb.Controllers
 {
+    [Authorize(Roles = Roles.Administrador)]
     public class ReportesController : Controller
     {
         private readonly VeterinariaContext _context;

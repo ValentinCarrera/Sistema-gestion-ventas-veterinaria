@@ -1,0 +1,89 @@
+@model IEnumerable<Veterinaria_AppWeb.ViewModels.UsuarioListadoViewModel>
+@{
+    ViewData["Title"] = "Usuarios";
+}
+
+<h1>Usuarios</h1>
+
+<p>
+    <a class="btn btn-primary" asp-action="Create">Crear nuevo usuario</a>
+</p>
+
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger">@TempData["ErrorMessage"]</div>
+}
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success">@TempData["SuccessMessage"]</div>
+}
+
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>Nombre</th>
+            <th>Usuario</th>
+            <th>Email</th>
+            <th>Rol</th>
+            <th>Estado</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var u in Model)
+        {
+            <tr class="@(u.Activo ? "" : "text-muted")">
+                <td>
+                    @u.NombreCompleto
+                    @if (u.EsUsuarioActual)
+                    {
+                        <span class="badge bg-info text-dark">Vos</span>
+                    }
+                </td>
+                <td>@u.UserName</td>
+                <td>@u.Email</td>
+                <td>@u.Rol</td>
+                <td>
+                    @if (u.Activo)
+                    {
+                        <span class="badge bg-success">Activo</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">Inactivo</span>
+                    }
+                    @if (u.Bloqueado)
+                    {
+                        <span class="badge bg-warning text-dark">Bloqueado</span>
+                    }
+                </td>
+                <td class="text-nowrap">
+                    <a class="btn btn-sm btn-warning" asp-action="Edit" asp-route-id="@u.Id">Editar</a>
+                    <a class="btn btn-sm btn-outline-secondary" asp-action="BlanquearPassword" asp-route-id="@u.Id">Blanquear contraseña</a>
+                    @if (u.Bloqueado)
+                    {
+                        <form asp-action="Desbloquear" asp-route-id="@u.Id" method="post" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-outline-warning">Desbloquear</button>
+                        </form>
+                    }
+                    @if (!u.EsUsuarioActual)
+                    {
+                        if (u.Activo)
+                        {
+                            <form asp-action="Desactivar" asp-route-id="@u.Id" method="post" class="d-inline"
+                                  onsubmit="return confirm('¿Desactivar el usuario @u.UserName? No va a poder iniciar sesión.');">
+                                <button type="submit" class="btn btn-sm btn-danger">Desactivar</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <form asp-action="Reactivar" asp-route-id="@u.Id" method="post" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-success">Reactivar</button>
+                            </form>
+                        }
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

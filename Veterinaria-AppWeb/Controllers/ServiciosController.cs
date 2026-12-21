@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Veterinaria_AppWeb.Seguridad;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Veterinaria_AppWeb.Data;
 using Veterinaria_AppWeb.Models;
@@ -68,6 +70,7 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Servicios/Create
+        [Authorize(Roles = Roles.Administrador)]
         public IActionResult Create()
         {
             return View(new ServicioViewModel());
@@ -76,6 +79,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Servicios/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Create(ServicioViewModel model)
         {
             if (!ModelState.IsValid) return View(model);
@@ -104,6 +108,7 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Servicios/Edit
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Edit(int id)
         {
             var servicio = await _context.Servicio.FindAsync(id);
@@ -115,6 +120,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Servicios/Edit
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Edit(int id, ServicioViewModel model)
         {
             if (id != model.Id_Servicio) return NotFound();
@@ -141,6 +147,7 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Servicios/Delete
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Delete(int id)
         {
             var servicio = await _context.Servicio.FindAsync(id);
@@ -152,6 +159,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Servicios/Delete
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var servicio = await _context.Servicio.FindAsync(id);
@@ -168,6 +176,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Servicios/Reactivar
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Reactivar(int id, string? search, string? estado)
         {
             var servicio = await _context.Servicio.FindAsync(id);

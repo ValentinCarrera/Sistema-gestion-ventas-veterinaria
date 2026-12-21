@@ -86,7 +86,10 @@
                     </td>
                     <td>
                         <a asp-action="Details" asp-route-id="@v.Id_venta" class="btn btn-sm btn-info">Detalles</a>
-                        <a asp-action="Delete" asp-route-id="@v.Id_venta" class="btn btn-sm btn-danger">Eliminar</a>
+                        @if (User.IsInRole(Roles.Administrador))
+                        {
+                            <a asp-action="Delete" asp-route-id="@v.Id_venta" class="btn btn-sm btn-danger">Eliminar</a>
+                        }
                     </td>
                 </tr>
             }

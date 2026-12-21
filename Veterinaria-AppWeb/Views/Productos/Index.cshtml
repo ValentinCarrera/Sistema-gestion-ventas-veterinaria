@@ -7,9 +7,12 @@
 
 <h1>Productos</h1>
 
-<p>
-    <a class="btn btn-primary" asp-action="Create">Crear nuevo producto</a>
-</p>
+@if (User.IsInRole(Roles.Administrador))
+{
+    <p>
+        <a class="btn btn-primary" asp-action="Create">Crear nuevo producto</a>
+    </p>
+}
 @if (TempData["ErrorMessage"] != null)
 {
     <div class="alert alert-danger">@TempData["ErrorMessage"]</div>
@@ -70,13 +73,19 @@
                 <td class="text-end">@p.Precio.ToString("C")</td>
                 <td>
                     <a class="btn btn-sm btn-info" asp-action="Details" asp-route-id="@p.Id_Producto">Ver</a>
-                    <a class="btn btn-sm btn-warning" asp-action="Edit" asp-route-id="@p.Id_Producto">Editar</a>
+                    @if (User.IsInRole(Roles.Administrador))
+                    {
+                        <a class="btn btn-sm btn-warning" asp-action="Edit" asp-route-id="@p.Id_Producto">Editar</a>
+                    }
                     @if (p.Activo)
                     {
-                        <a class="btn btn-sm btn-danger" asp-action="Delete" asp-route-id="@p.Id_Producto">Desactivar</a>
+                        if (User.IsInRole(Roles.Administrador))
+                        {
+                            <a class="btn btn-sm btn-danger" asp-action="Delete" asp-route-id="@p.Id_Producto">Desactivar</a>
+                        }
                         <a class="btn btn-sm btn-success" asp-action="Reponer" asp-route-id="@p.Id_Producto">Reponer Stock</a>
                     }
-                    else
+                    else if (User.IsInRole(Roles.Administrador))
                     {
                         <form asp-action="Reactivar" asp-route-id="@p.Id_Producto" method="post" class="d-inline">
                             <input type="hidden" name="search" value="@search" />

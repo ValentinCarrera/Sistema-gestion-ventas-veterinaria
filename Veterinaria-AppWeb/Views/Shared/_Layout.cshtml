@@ -23,26 +23,53 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item">
-                        <a class="nav-link" asp-controller="Home" asp-action="Index">Inicio</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" asp-controller="Ventas" asp-action="Index">Ventas</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" asp-controller="Productos" asp-action="Index">Productos</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" asp-controller="Servicios" asp-action="Index">Servicios</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" asp-controller="Turnos" asp-action="Index">Turnos</a>
-                    </li>                    
-                    <li class="nav-item">
-                        <a class="nav-link" asp-controller="Reportes" asp-action="Index">Reportes</a>
-                    </li>
-                </ul>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    var esAdmin = User.IsInRole(Roles.Administrador);
+                    var nombre = User.FindFirst(VeterinariaClaimsPrincipalFactory.ClaimNombreCompleto)?.Value ?? User.Identity.Name;
+
+                    <ul class="navbar-nav ms-auto">
+                        <li class="nav-item">
+                            <a class="nav-link" asp-controller="Home" asp-action="Index">Inicio</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" asp-controller="Ventas" asp-action="Index">Ventas</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" asp-controller="Productos" asp-action="Index">Productos</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" asp-controller="Servicios" asp-action="Index">Servicios</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" asp-controller="Turnos" asp-action="Index">Turnos</a>
+                        </li>
+                        @if (esAdmin)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link" asp-controller="Reportes" asp-action="Index">Reportes</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" asp-controller="Usuarios" asp-action="Index">Usuarios</a>
+                            </li>
+                        }
+                        <li class="nav-item dropdown ms-lg-3">
+                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                👤 @nombre
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><span class="dropdown-item-text small text-muted">@User.Identity.Name · @(esAdmin ? Roles.Administrador : Roles.Empleado)</span></li>
+                                <li><hr class="dropdown-divider" /></li>
+                                <li><a class="dropdown-item" asp-controller="Cuenta" asp-action="CambiarPassword">Cambiar contraseña</a></li>
+                                <li>
+                                    <form asp-controller="Cuenta" asp-action="Logout" method="post">
+                                        <button type="submit" class="dropdown-item text-danger">Cerrar sesión</button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                }
             </div>
         </div>
     </nav>

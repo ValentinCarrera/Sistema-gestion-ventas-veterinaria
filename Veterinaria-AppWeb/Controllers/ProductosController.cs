@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Veterinaria_AppWeb.Seguridad;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Veterinaria_AppWeb.Data;
 using Veterinaria_AppWeb.Models;
@@ -63,6 +65,7 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Producto/Create
+        [Authorize(Roles = Roles.Administrador)]
         public IActionResult Create()
         {
             return View(new ProductoViewModel());
@@ -71,6 +74,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Producto/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Create(ProductoViewModel viewModel)
         {
             if (!ModelState.IsValid) return View(viewModel);
@@ -92,8 +96,8 @@ namespace Veterinaria_AppWeb.Controllers
             {
                 var producto = new Producto
                 {
-                    Nombre = viewModel.Nombre,
-                    Categoria = viewModel.Categoria,
+                    Nombre = viewModel.Nombre!, // [Required]: ya validado por ModelState
+                    Categoria = viewModel.Categoria!,
                     Stock = viewModel.Stock,
                     Precio = viewModel.Precio
                 };
@@ -111,6 +115,7 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Producto/Edit
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Edit(int? id)
         {
             if (id == null)
@@ -139,6 +144,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Producto/Edit
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Edit(int id, ProductoViewModel viewModel)
         {
             if (id != viewModel.Id_Producto)
@@ -168,8 +174,8 @@ namespace Veterinaria_AppWeb.Controllers
                     return NotFound();
                 }
 
-                producto.Nombre = viewModel.Nombre;
-                producto.Categoria = viewModel.Categoria;
+                producto.Nombre = viewModel.Nombre!;
+                producto.Categoria = viewModel.Categoria!;
                 producto.Stock = viewModel.Stock;
                 producto.Precio = viewModel.Precio;
 
@@ -216,6 +222,7 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // GET: Productos/Delete
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Delete(int? id)
         {
             if (id == null)
@@ -240,6 +247,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Producto/Delete
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var producto = await _context.Productos.FindAsync(id);
@@ -259,6 +267,7 @@ namespace Veterinaria_AppWeb.Controllers
         // POST: Productos/Reactivar
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Reactivar(int id, string? search, string? estado)
         {
             var producto = await _context.Productos.FindAsync(id);

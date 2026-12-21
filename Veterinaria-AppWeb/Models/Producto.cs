@@ -10,11 +10,11 @@ namespace Veterinaria_AppWeb.Models
 
         [Required]
         [StringLength(100)]
-        public string? Nombre {  get; set; }
+        public string Nombre { get; set; } = string.Empty;
 
         [Required]
         [StringLength(50)]
-        public string? Categoria { get; set; }
+        public string Categoria { get; set; } = string.Empty;
 
         [Required]
         public int Stock { get; set; }

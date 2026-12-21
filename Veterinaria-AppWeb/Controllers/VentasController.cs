@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Microsoft.AspNetCore.Authorization;
+using Veterinaria_AppWeb.Seguridad;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
@@ -229,6 +231,7 @@ namespace Veterinaria_AppWeb.Controllers
         }
 
         // Delete
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> Delete(int id)
         {
             var venta = await _context.Ventas
@@ -244,6 +247,7 @@ namespace Veterinaria_AppWeb.Controllers
 
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
+        [Authorize(Roles = Roles.Administrador)]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var venta = await _context.Ventas

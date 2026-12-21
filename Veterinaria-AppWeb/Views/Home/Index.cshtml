@@ -3,6 +3,11 @@
     ViewData["Title"] = "Inicio";
 }
 
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success">@TempData["SuccessMessage"]</div>
+}
+
 <!-- Encabezado -->
 <div class="text-center mb-5">
     <h1 class="display-5 fw-bold text-primary">🐾 Veterinaria Díaz</h1>

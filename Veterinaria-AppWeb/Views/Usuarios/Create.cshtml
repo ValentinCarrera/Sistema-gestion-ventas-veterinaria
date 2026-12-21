@@ -1,0 +1,52 @@
+@model Veterinaria_AppWeb.ViewModels.UsuarioCrearViewModel
+@{
+    ViewData["Title"] = "Crear usuario";
+}
+
+<h1>Crear usuario</h1>
+
+<form asp-action="Create" method="post" class="col-md-8 col-lg-6">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+    <div class="mb-3">
+        <label asp-for="NombreCompleto" class="form-label"></label>
+        <input asp-for="NombreCompleto" class="form-control" />
+        <span asp-validation-for="NombreCompleto" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="UserName" class="form-label"></label>
+        <input asp-for="UserName" class="form-control" autocomplete="off" />
+        <div class="form-text">Es el nombre con el que va a iniciar sesión.</div>
+        <span asp-validation-for="UserName" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Email" class="form-label"></label>
+        <input asp-for="Email" class="form-control" />
+        <span asp-validation-for="Email" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Rol" class="form-label"></label>
+        <select asp-for="Rol" asp-items="Model.RolesDisponibles" class="form-select"></select>
+        <div class="form-text">Administrador: acceso total. Empleado: ventas, turnos, reposición de stock y consulta del catálogo.</div>
+        <span asp-validation-for="Rol" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Password" class="form-label"></label>
+        <input asp-for="Password" class="form-control" autocomplete="new-password" />
+        <div class="form-text">Al menos 8 caracteres, con una minúscula y un número. El usuario deberá cambiarla al ingresar.</div>
+        <span asp-validation-for="Password" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Guardar</button>
+    <a asp-action="Index" class="btn btn-secondary">Volver</a>
+</form>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

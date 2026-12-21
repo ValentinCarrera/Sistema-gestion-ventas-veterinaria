@@ -1,6 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Authorization;
+using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using Veterinaria_AppWeb.Data;
+using Veterinaria_AppWeb.Models;
+using Veterinaria_AppWeb.Seguridad;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,17 +15,60 @@ defaultCulture.NumberFormat.NumberDecimalSeparator = ".";
 defaultCulture.NumberFormat.CurrencyDecimalSeparator = ".";
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options =>
+{
+    // Todo el sitio requiere sesión iniciada, salvo lo marcado con [AllowAnonymous].
+    var politica = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    options.Filters.Add(new AuthorizeFilter(politica));
+    options.Filters.Add<CambioPasswordObligatorioFilter>();
+});
 builder.Services.AddDbContext<VeterinariaContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("VeterinariaConnection")));
 
+builder.Services.AddIdentity<Usuario, IdentityRole>(options =>
+    {
+        options.Password.RequiredLength = 8;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
+
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+
+        options.User.RequireUniqueEmail = false;
+    })
+    .AddEntityFrameworkStores<VeterinariaContext>()
+    .AddSignInManager<VeterinariaSignInManager>()
+    .AddClaimsPrincipalFactory<VeterinariaClaimsPrincipalFactory>()
+    .AddErrorDescriber<IdentityErrorDescriberEs>()
+    .AddDefaultTokenProviders();
+
+// Al dar de baja un usuario o cambiarle el rol se renueva su SecurityStamp:
+// las sesiones abiertas se invalidan en, como máximo, este intervalo.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+    options.ValidationInterval = TimeSpan.FromMinutes(1));
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Cuenta/Login";
+    options.LogoutPath = "/Cuenta/Logout";
+    options.AccessDeniedPath = "/Cuenta/AccesoDenegado";
+    options.Cookie.Name = "Veterinaria.Auth";
+    options.Cookie.HttpOnly = true;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+});
+
 var app = builder.Build();
+
+await InicializadorSeguridad.InicializarAsync(app.Services);
 
 app.UseRequestLocalization(new RequestLocalizationOptions
 {
     DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture(defaultCulture),
-    SupportedCultures = new List<CultureInfo> { defaultCulture },
-    SupportedUICultures = new List<CultureInfo> { defaultCulture }
+    SupportedCultures = [defaultCulture],
+    SupportedUICultures = [defaultCulture]
 });
 
 // Configure the HTTP request pipeline.
@@ -36,6 +84,7 @@ app.UseStaticFiles();
 
 app.UseRouting();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllerRoute(

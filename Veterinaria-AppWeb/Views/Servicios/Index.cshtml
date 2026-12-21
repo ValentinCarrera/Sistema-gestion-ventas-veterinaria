@@ -7,9 +7,12 @@
 
 <h1>Servicios</h1>
 
-<p>
-    <a class="btn btn-primary" asp-action="Create">Crear nuevo servicio</a>
-</p>
+@if (User.IsInRole(Roles.Administrador))
+{
+    <p>
+        <a class="btn btn-primary" asp-action="Create">Crear nuevo servicio</a>
+    </p>
+}
 @if (TempData["ErrorMessage"] != null)
 {
     <div class="alert alert-danger">@TempData["ErrorMessage"]</div>
@@ -66,12 +69,15 @@
                 <td>@s.Descripcion</td>
                 <td>
                     <a class="btn btn-sm btn-info" asp-action="Details" asp-route-id="@s.Id_Servicio">Ver</a>
-                    <a class="btn btn-sm btn-warning" asp-action="Edit" asp-route-id="@s.Id_Servicio">Editar</a>
-                    @if (s.Activo)
+                    @if (User.IsInRole(Roles.Administrador))
+                    {
+                        <a class="btn btn-sm btn-warning" asp-action="Edit" asp-route-id="@s.Id_Servicio">Editar</a>
+                    }
+                    @if (s.Activo && User.IsInRole(Roles.Administrador))
                     {
                         <a class="btn btn-sm btn-danger" asp-action="Delete" asp-route-id="@s.Id_Servicio">Desactivar</a>
                     }
-                    else
+                    else if (!s.Activo && User.IsInRole(Roles.Administrador))
                     {
                         <form asp-action="Reactivar" asp-route-id="@s.Id_Servicio" method="post" class="d-inline">
                             <input type="hidden" name="search" value="@search" />

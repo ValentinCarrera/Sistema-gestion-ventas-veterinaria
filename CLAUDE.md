@@ -32,12 +32,23 @@ Si `git` no está en el PATH, Visual Studio 2022 incluye uno en `Common7\IDE\Com
 
 ## Arquitectura
 
-No hay capa de servicios ni repositorios: los controladores usan `VeterinariaContext` directamente y contienen las reglas de negocio. No hay autenticación.
+No hay capa de servicios ni repositorios: los controladores usan `VeterinariaContext` directamente y contienen las reglas de negocio.
 
 - Los formularios usan ViewModels, con mapeo manual hacia las entidades. Algunas vistas de lectura (Ventas, Turnos) reciben la entidad directamente. Al agregar un campo a una entidad hay que revisar cada mapeo del controlador.
 - Los formularios de Create y Edit comparten un parcial sin guion bajo inicial (`ProductoForm`, `ServicioForm`, `TurnoForm`).
 - Los ViewModels con combos (`SelectListItem`) deben recargarlos antes de volver a mostrar la vista por un error de validación.
 - Las claves siguen el patrón `Id_Xxx`, con mayúsculas inconsistentes (`Id_Producto` en `Producto`, `Id_producto` en `DetalleVenta`). El DbSet de servicios es `Servicio`, en singular.
+
+### Usuarios y permisos
+
+ASP.NET Core Identity con vistas propias (no se usa Identity UI). `VeterinariaContext` hereda de `IdentityDbContext<Usuario>`; el código de seguridad está en `Seguridad/`.
+
+- **Todo requiere login:** `Program.cs` agrega un `AuthorizeFilter` global. Lo público lleva `[AllowAnonymous]` (`Cuenta/Login`, `Home/Error`).
+- **Roles:** `Administrador` y `Empleado`, constantes en `Seguridad/Roles.cs`. Cada usuario tiene un solo rol. Solo el administrador puede crear, editar, desactivar y reactivar productos y servicios, eliminar ventas, ver reportes y administrar usuarios (`[Authorize(Roles = Roles.Administrador)]` por acción). Las vistas ocultan esos botones con `User.IsInRole(Roles.Administrador)`. Una acción nueva de ese tipo necesita las dos cosas.
+- **Altas:** no hay registro público; el administrador crea las cuentas en `Usuarios`. Si no hay ningún administrador, `InicializadorSeguridad` crea uno al iniciar con la sección `AdminInicial` de la configuración (en desarrollo, `admin` / `Admin1234` en `appsettings.Development.json`).
+- **Contraseña provisoria:** el alta y el blanqueo marcan `DebeCambiarPassword`; `CambioPasswordObligatorioFilter` redirige a `Cuenta/CambiarPassword` hasta que la cambie.
+- **Baja de usuarios:** `Activo = false` (lógica). `VeterinariaSignInManager` impide el login, y renovar el `SecurityStamp` cierra las sesiones abiertas en hasta 1 minuto (`ValidationInterval`). Un administrador no puede desactivarse ni cambiarse el rol a sí mismo, así siempre queda uno activo.
+- El nombre completo viaja como claim (`VeterinariaClaimsPrincipalFactory`) para mostrarlo en el layout. Los mensajes de error de Identity están traducidos en `IdentityErrorDescriberEs`.
 
 ### Reglas que abarcan varios archivos
 
