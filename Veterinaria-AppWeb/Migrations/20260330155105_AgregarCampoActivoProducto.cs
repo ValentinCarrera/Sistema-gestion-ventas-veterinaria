@@ -15,7 +15,9 @@ namespace Veterinaria_AppWeb.Migrations
                 table: "Productos",
                 type: "bit",
                 nullable: false,
-                defaultValue: false);
+                // true: los productos que ya existen al aplicarla quedan activos.
+                // Antes era false, y en las bases donde ya se aplicó así todos quedaron inactivos.
+                defaultValue: true);
         }
 
         /// <inheritdoc />

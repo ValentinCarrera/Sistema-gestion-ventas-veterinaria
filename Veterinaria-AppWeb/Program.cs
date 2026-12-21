@@ -56,9 +56,21 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/Cuenta/AccesoDenegado";
     options.Cookie.Name = "Veterinaria.Auth";
     options.Cookie.HttpOnly = true;
+    // Fuera de desarrollo la cookie solo viaja por https. En desarrollo se permite http
+    // para que funcione el perfil "http" de launchSettings, que no tiene puerto https.
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = true;
 });
+
+// Misma política para la cookie antiforgery de los formularios.
+builder.Services.AddAntiforgery(options =>
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always);
 
 var app = builder.Build();
 

@@ -30,14 +30,16 @@ namespace Veterinaria_AppWeb.Controllers
                 .Take(10)
                 .ToListAsync();
 
-            // Semana actual 
+            // Semana actual, de lunes a domingo. DayOfWeek cuenta el domingo como 0:
+            // con (día + 6) % 7 el lunes queda en 0 y el domingo en 6.
             var hoy = DateTime.Today;
-            var inicioSemana = hoy.AddDays(-(int)hoy.DayOfWeek + (int)DayOfWeek.Monday);
-            var finSemana = inicioSemana.AddDays(7).AddSeconds(-1);
+            var diasDesdeLunes = ((int)hoy.DayOfWeek + 6) % 7;
+            var inicioSemana = hoy.AddDays(-diasDesdeLunes);
+            var inicioSemanaSiguiente = inicioSemana.AddDays(7);
 
             var turnos = await _context.Turnos
                 .Include(t => t.Servicio)   // Mostramos el servicio
-                .Where(t => t.Dia >= inicioSemana && t.Dia <= finSemana)
+                .Where(t => t.Dia >= inicioSemana && t.Dia < inicioSemanaSiguiente)
                 .OrderBy(t => t.Dia)
                 .ThenBy(t => t.Horario)
                 .ToListAsync();

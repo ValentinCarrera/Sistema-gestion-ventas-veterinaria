@@ -74,20 +74,9 @@ namespace Veterinaria_AppWeb.Controllers
                 return View(vm);
             }
 
-            // Validación de conflictos (traigo los turnos del día y chequeo en memoria) 
-            var turnosDia = await _context.Turnos
-                .Where(t => t.Dia == vm.Dia)
-                .ToListAsync();
-
-            var buffer = TimeSpan.FromMinutes(BUFFER_MINUTOS);
-            foreach (var t in turnosDia)
+            if (!await ValidarFechaYHorarioAsync(vm, turnoActual: null))
             {
-                var diff = (t.Horario - vm.Horario).Duration();
-                if (diff < buffer)
-                {
-                    ModelState.AddModelError("", $"Conflicto con turno existente a las {t.Horario:hh\\:mm} (Servicio: {t.Servicio?.Nombre ?? "—"}) — debe haber al menos {BUFFER_MINUTOS} minutos de separación.");
-                    return View(vm);
-                }
+                return View(vm);
             }
 
             // Mapear y guardar
@@ -157,20 +146,9 @@ namespace Veterinaria_AppWeb.Controllers
                 return View(vm);
             }
 
-            // Conflicto: considerar otros turnos del día excluyendo el actual
-            var turnosDia = await _context.Turnos
-                .Where(t => t.Dia == vm.Dia && t.Id_Turno != vm.Id_Turno)
-                .ToListAsync();
-
-            var buffer = TimeSpan.FromMinutes(BUFFER_MINUTOS);
-            foreach (var t in turnosDia)
+            if (!await ValidarFechaYHorarioAsync(vm, turno))
             {
-                var diff = (t.Horario - vm.Horario).Duration();
-                if (diff < buffer)
-                {
-                    ModelState.AddModelError("", $"Conflicto con turno existente a las {t.Horario:hh\\:mm} (Servicio: {t.Servicio?.Nombre ?? "—"}) — debe haber al menos {BUFFER_MINUTOS} minutos de separación.");
-                    return View(vm);
-                }
+                return View(vm);
             }
 
             turno.NombreCliente = vm.NombreCliente;
@@ -205,6 +183,44 @@ namespace Veterinaria_AppWeb.Controllers
             _context.Turnos.Remove(turno);
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Index));
+        }
+
+        // Valida que el turno no quede en el pasado y que esté a BUFFER_MINUTOS o más de los demás
+        // turnos del día. Al editar (turnoActual != null) se excluye el propio turno, y un turno
+        // ya pasado se puede corregir (teléfono, servicio) mientras no se cambie su fecha u horario.
+        // Agrega el error al ModelState y devuelve false si no pasa.
+        private async Task<bool> ValidarFechaYHorarioAsync(TurnoViewModel vm, Turno? turnoActual)
+        {
+            var dia = vm.Dia.Date;
+            var cambioFechaUHorario = turnoActual == null
+                || turnoActual.Dia.Date != dia
+                || turnoActual.Horario != vm.Horario;
+
+            if (cambioFechaUHorario && dia.Add(vm.Horario) < DateTime.Now)
+            {
+                ModelState.AddModelError(nameof(vm.Dia), "No se pueden agendar turnos en una fecha u horario pasados.");
+                return false;
+            }
+
+            var idActual = turnoActual?.Id_Turno ?? 0;
+            var turnosDia = await _context.Turnos
+                .Include(t => t.Servicio)
+                .Where(t => t.Dia == dia && t.Id_Turno != idActual)
+                .ToListAsync();
+
+            var buffer = TimeSpan.FromMinutes(BUFFER_MINUTOS);
+            var conflicto = turnosDia
+                .Where(t => (t.Horario - vm.Horario).Duration() < buffer)
+                .OrderBy(t => t.Horario)
+                .FirstOrDefault();
+
+            if (conflicto != null)
+            {
+                ModelState.AddModelError("", $"Conflicto con el turno de las {conflicto.Horario:hh\\:mm} (Servicio: {conflicto.Servicio.Nombre}, cliente: {conflicto.NombreCliente}): debe haber al menos {BUFFER_MINUTOS} minutos de separación.");
+                return false;
+            }
+
+            return true;
         }
 
         // Helper: servicios activos para el dropdown, más el que ya tiene el turno al editar

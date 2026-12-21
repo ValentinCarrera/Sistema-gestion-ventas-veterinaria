@@ -48,6 +48,7 @@ ASP.NET Core Identity con vistas propias (no se usa Identity UI). `VeterinariaCo
 - **Altas:** no hay registro público; el administrador crea las cuentas en `Usuarios`. Si no hay ningún administrador, `InicializadorSeguridad` crea uno al iniciar con la sección `AdminInicial` de la configuración (en desarrollo, `admin` / `Admin1234` en `appsettings.Development.json`).
 - **Contraseña provisoria:** el alta y el blanqueo marcan `DebeCambiarPassword`; `CambioPasswordObligatorioFilter` redirige a `Cuenta/CambiarPassword` hasta que la cambie.
 - **Baja de usuarios:** `Activo = false` (lógica). `VeterinariaSignInManager` impide el login, y renovar el `SecurityStamp` cierra las sesiones abiertas en hasta 1 minuto (`ValidationInterval`). Un administrador no puede desactivarse ni cambiarse el rol a sí mismo, así siempre queda uno activo.
+- **Cookies:** la de login y la antiforgery son `Secure` fuera de Development. En Development aceptan http, para que funcione el perfil `http`, que no tiene puerto https.
 - El nombre completo viaja como claim (`VeterinariaClaimsPrincipalFactory`) para mostrarlo en el layout. Los mensajes de error de Identity están traducidos en `IdentityErrorDescriberEs`.
 
 ### Reglas que abarcan varios archivos
@@ -57,10 +58,10 @@ ASP.NET Core Identity con vistas propias (no se usa Identity UI). `VeterinariaCo
 - **Detalle de venta:** cada renglón es un producto o un servicio; las dos FK son opcionales y la exclusión solo se aplica en el JavaScript de `Views/Ventas/Create.cshtml`. El precio unitario se ingresa a mano, y el total se calcula en el servidor.
 - **Renglones dinámicos:** `Views/Ventas/Create.cshtml` clona una plantilla con `Detalles[__index__]` y reindexa los `name` e `id` al agregar o quitar, para que funcione el model binding. Al cambiar `DetalleVentaForm.cshtml` hay que conservar las clases que usa ese script (`detalle-venta`, `producto-select`, `servicio-select`, `btn-remove-item`).
 - **Formas de pago:** son strings literales ("Efectivo", "Débito", "Crédito", "Transferencia") repetidos en `VentasController`, `ReportesController` y los ViewModels de reportes. Agregar una requiere actualizar todos.
-- **Turnos:** debe haber al menos 60 minutos entre turnos del mismo día (`BUFFER_MINUTOS`). La validación está duplicada en Create y Edit.
+- **Turnos:** debe haber al menos 60 minutos entre turnos del mismo día (`BUFFER_MINUTOS`), y no se agendan en fecha u horario pasados. Las dos reglas están en `ValidarFechaYHorarioAsync`, que usan Create y Edit. Un turno pasado se puede editar si no cambian su fecha ni su horario. El `min` del input de fecha en `TurnoForm` solo se pone en turnos nuevos.
 - **Cultura:** `Program.cs` fuerza `es-AR` con punto como separador decimal, para que coincida con los `<input type="number">`. Cambiarlo rompe el binding de precios.
 
 ### Problemas conocidos
 
 - Las ventas no se editan: para corregir una se elimina y se vuelve a cargar, y la nueva queda con la fecha actual.
-- La migración `AgregarCampoActivoProducto` usa `defaultValue: false`: al aplicarla, los productos existentes quedan inactivos.
+- La migración `AgregarCampoActivoProducto` usaba `defaultValue: false` (ya corregido a `true`). En las bases donde se aplicó con el valor viejo, los productos que existían quedaron inactivos y hay que reactivarlos a mano, desde la pestaña Inactivos o con un `UPDATE`. Editar la migración no cambia las bases donde ya se aplicó.

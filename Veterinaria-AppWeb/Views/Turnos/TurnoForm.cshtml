@@ -17,7 +17,9 @@
 <div class="row g-3">
     <div class="col-md-6">
         <label asp-for="Dia" class="form-label"></label>
-        <input asp-for="Dia" type="date" class="form-control" />
+        @* Solo en turnos nuevos: al editar, un turno pasado tiene que poder guardarse sin cambiar la fecha. El servidor vuelve a validar. *@
+        <input asp-for="Dia" type="date" class="form-control"
+               min="@(Model.Id_Turno == 0 ? DateTime.Today.ToString("yyyy-MM-dd") : null)" />
         <span asp-validation-for="Dia" class="text-danger"></span>
     </div>
 
