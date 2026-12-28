@@ -29,7 +29,8 @@ namespace Veterinaria_AppWeb.Controllers
             {
                 query = query.Where(p =>
                     p.Nombre.Contains(search) ||
-                    p.Categoria.Contains(search));
+                    p.Categoria.Contains(search) ||
+                    (p.Codigo != null && p.Codigo.Contains(search)));
             }
 
             switch (estado)
@@ -49,9 +50,13 @@ namespace Veterinaria_AppWeb.Controllers
                 .Select(p => new ProductoViewModel
                 {
                     Id_Producto = p.Id_Producto,
+                    Codigo = p.Codigo,
                     Nombre = p.Nombre,
                     Categoria = p.Categoria,
                     Stock = p.Stock,
+                    StockMinimo = p.StockMinimo,
+                    CostoNeto = p.CostoNeto,
+                    AlicuotaIVA = p.AlicuotaIVA,
                     Precio = p.Precio,
                     Activo = p.Activo
                 })
@@ -92,13 +97,27 @@ namespace Veterinaria_AppWeb.Controllers
                 return View(viewModel);
             }
 
+            var codigo = NormalizarCodigo(viewModel.Codigo);
+            var productoConCodigo = await BuscarPorCodigoAsync(codigo);
+            if (productoConCodigo != null)
+            {
+                ModelState.AddModelError("Codigo", productoConCodigo.Activo
+                    ? "Ya existe un producto con ese código."
+                    : "Ya existe un producto inactivo con ese código. Podés reactivarlo desde Productos, filtrando por Inactivos.");
+                return View(viewModel);
+            }
+
             try
             {
                 var producto = new Producto
                 {
+                    Codigo = codigo,
                     Nombre = viewModel.Nombre!, // [Required]: ya validado por ModelState
                     Categoria = viewModel.Categoria!,
                     Stock = viewModel.Stock,
+                    StockMinimo = viewModel.StockMinimo,
+                    CostoNeto = viewModel.CostoNeto,
+                    AlicuotaIVA = viewModel.AlicuotaIVA,
                     Precio = viewModel.Precio
                 };
 
@@ -132,9 +151,13 @@ namespace Veterinaria_AppWeb.Controllers
             var viewModel = new ProductoViewModel
             {
                 Id_Producto = producto.Id_Producto,
+                Codigo = producto.Codigo,
                 Nombre = producto.Nombre,
                 Categoria = producto.Categoria,
                 Stock = producto.Stock,
+                StockMinimo = producto.StockMinimo,
+                CostoNeto = producto.CostoNeto,
+                AlicuotaIVA = producto.AlicuotaIVA,
                 Precio = producto.Precio
             };
 
@@ -166,6 +189,16 @@ namespace Veterinaria_AppWeb.Controllers
                 return View(viewModel);
             }
 
+            var codigo = NormalizarCodigo(viewModel.Codigo);
+            var productoConCodigo = await BuscarPorCodigoAsync(codigo, id);
+            if (productoConCodigo != null)
+            {
+                ModelState.AddModelError("Codigo", productoConCodigo.Activo
+                    ? "Ya existe otro producto con ese código."
+                    : "Ya existe otro producto con ese código, que está inactivo. Podés verlo desde Productos, filtrando por Inactivos.");
+                return View(viewModel);
+            }
+
             try
             {
                 var producto = await _context.Productos.FindAsync(id);
@@ -174,9 +207,13 @@ namespace Veterinaria_AppWeb.Controllers
                     return NotFound();
                 }
 
+                producto.Codigo = codigo;
                 producto.Nombre = viewModel.Nombre!;
                 producto.Categoria = viewModel.Categoria!;
                 producto.Stock = viewModel.Stock;
+                producto.StockMinimo = viewModel.StockMinimo;
+                producto.CostoNeto = viewModel.CostoNeto;
+                producto.AlicuotaIVA = viewModel.AlicuotaIVA;
                 producto.Precio = viewModel.Precio;
 
                 _context.Productos.Update(producto);
@@ -211,9 +248,13 @@ namespace Veterinaria_AppWeb.Controllers
             var viewModel = new ProductoViewModel
             {
                 Id_Producto = producto.Id_Producto,
+                Codigo = producto.Codigo,
                 Nombre = producto.Nombre,
                 Categoria = producto.Categoria,
                 Stock = producto.Stock,
+                StockMinimo = producto.StockMinimo,
+                CostoNeto = producto.CostoNeto,
+                AlicuotaIVA = producto.AlicuotaIVA,
                 Precio = producto.Precio,
                 Activo = producto.Activo
             };
@@ -235,9 +276,13 @@ namespace Veterinaria_AppWeb.Controllers
             var viewModel = new ProductoViewModel
             {
                 Id_Producto = producto.Id_Producto,
+                Codigo = producto.Codigo,
                 Nombre = producto.Nombre,
                 Categoria = producto.Categoria,
                 Stock = producto.Stock,
+                StockMinimo = producto.StockMinimo,
+                CostoNeto = producto.CostoNeto,
+                AlicuotaIVA = producto.AlicuotaIVA,
                 Precio = producto.Precio
             };
 
@@ -285,6 +330,23 @@ namespace Veterinaria_AppWeb.Controllers
         private bool ProductoExists(int id)
         {
             return _context.Productos.Any(e => e.Id_Producto == id);
+        }
+
+        // Sin espacios alrededor; vacío se guarda como null para no chocar con el índice único
+        private static string? NormalizarCodigo(string? codigo) =>
+            string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim();
+
+        // Busca también entre los inactivos: su código no se puede reutilizar
+        private async Task<Producto?> BuscarPorCodigoAsync(string? codigo, int? idExcluido = null)
+        {
+            if (codigo == null) return null;
+
+            var codigoNormalizado = codigo.ToUpper();
+            return await _context.Productos
+                                 .AsNoTracking()
+                                 .FirstOrDefaultAsync(p => p.Id_Producto != idExcluido &&
+                                                           p.Codigo != null &&
+                                                           p.Codigo.ToUpper() == codigoNormalizado);
         }
 
 

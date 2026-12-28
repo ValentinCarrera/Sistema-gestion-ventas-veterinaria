@@ -3,6 +3,12 @@
 <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
 <div class="mb-3">
+    <label asp-for="Codigo" class="form-label"></label>
+    <input asp-for="Codigo" class="form-control" />
+    <span asp-validation-for="Codigo" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
     <label asp-for="Nombre" class="form-label"></label>
     <input asp-for="Nombre" class="form-control" />
     <span asp-validation-for="Nombre" class="text-danger"></span>
@@ -18,6 +24,29 @@
     <label asp-for="Stock" class="form-label"></label>
     <input asp-for="Stock" class="form-control" type="number" step="1" min="0" />
     <span asp-validation-for="Stock" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="StockMinimo" class="form-label"></label>
+    <input asp-for="StockMinimo" class="form-control" type="number" step="1" min="0" />
+    <span asp-validation-for="StockMinimo" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="CostoNeto" class="form-label"></label>
+    <input asp-for="CostoNeto" class="form-control" type="number" step="0.01" min="0" />
+    <span asp-validation-for="CostoNeto" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="AlicuotaIVA" class="form-label"></label>
+    <select asp-for="AlicuotaIVA" class="form-select">
+        @foreach (var alicuota in AlicuotasIVA.Permitidas)
+        {
+            <option value="@alicuota.ToString(System.Globalization.CultureInfo.InvariantCulture)">@AlicuotasIVA.Texto(alicuota)</option>
+        }
+    </select>
+    <span asp-validation-for="AlicuotaIVA" class="text-danger"></span>
 </div>
 
 <div class="mb-3">

@@ -49,6 +49,8 @@ namespace Veterinaria_AppWeb.Controllers
                     Id_Servicio = s.Id_Servicio,
                     Nombre = s.Nombre,
                     Descripcion = s.Descripcion,
+                    PrecioFinal = s.PrecioFinal,
+                    AlicuotaIVA = s.AlicuotaIVA,
                     Activo = s.Activo
                 })
                 .ToListAsync();
@@ -100,7 +102,9 @@ namespace Veterinaria_AppWeb.Controllers
             _context.Servicio.Add(new Servicio
             {
                 Nombre = model.Nombre.Trim(),
-                Descripcion = model.Descripcion
+                Descripcion = model.Descripcion,
+                PrecioFinal = model.PrecioFinal,
+                AlicuotaIVA = model.AlicuotaIVA
             });
             await _context.SaveChangesAsync();
 
@@ -141,6 +145,8 @@ namespace Veterinaria_AppWeb.Controllers
 
             servicio.Nombre = model.Nombre.Trim();
             servicio.Descripcion = model.Descripcion;
+            servicio.PrecioFinal = model.PrecioFinal;
+            servicio.AlicuotaIVA = model.AlicuotaIVA;
             await _context.SaveChangesAsync();
 
             return RedirectToAction(nameof(Index));
@@ -195,6 +201,8 @@ namespace Veterinaria_AppWeb.Controllers
             Id_Servicio = servicio.Id_Servicio,
             Nombre = servicio.Nombre,
             Descripcion = servicio.Descripcion,
+            PrecioFinal = servicio.PrecioFinal,
+            AlicuotaIVA = servicio.AlicuotaIVA,
             Activo = servicio.Activo
         };
     }

@@ -52,6 +52,8 @@
         <tr>
             <th>Nombre</th>
             <th>Descripción</th>
+            <th class="text-end">Precio sugerido</th>
+            <th class="text-end">Alícuota</th>
             <th></th>
         </tr>
     </thead>
@@ -67,6 +69,8 @@
                     }
                 </td>
                 <td>@s.Descripcion</td>
+                <td class="text-end">@(s.PrecioFinal?.ToString("C") ?? "—")</td>
+                <td class="text-end">@AlicuotasIVA.Texto(s.AlicuotaIVA)</td>
                 <td>
                     <a class="btn btn-sm btn-info" asp-action="Details" asp-route-id="@s.Id_Servicio">Ver</a>
                     @if (User.IsInRole(Roles.Administrador))
@@ -90,7 +94,7 @@
         }
         @if (!Model.Any())
         {
-            <tr><td colspan="3" class="text-center">No hay servicios para mostrar.</td></tr>
+            <tr><td colspan="5" class="text-center">No hay servicios para mostrar.</td></tr>
         }
     </tbody>
 </table>

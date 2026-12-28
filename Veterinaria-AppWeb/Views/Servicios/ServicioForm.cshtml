@@ -11,3 +11,20 @@
     <textarea asp-for="Descripcion" class="form-control"></textarea>
     <span asp-validation-for="Descripcion" class="text-danger"></span>
 </div>
+
+<div class="form-group">
+    <label asp-for="PrecioFinal" class="control-label"></label>
+    <input asp-for="PrecioFinal" class="form-control" type="number" step="0.01" min="0" />
+    <span asp-validation-for="PrecioFinal" class="text-danger"></span>
+</div>
+
+<div class="form-group">
+    <label asp-for="AlicuotaIVA" class="control-label"></label>
+    <select asp-for="AlicuotaIVA" class="form-select">
+        @foreach (var alicuota in AlicuotasIVA.Permitidas)
+        {
+            <option value="@alicuota.ToString(System.Globalization.CultureInfo.InvariantCulture)">@AlicuotasIVA.Texto(alicuota)</option>
+        }
+    </select>
+    <span asp-validation-for="AlicuotaIVA" class="text-danger"></span>
+</div>

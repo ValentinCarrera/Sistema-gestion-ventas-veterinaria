@@ -3,6 +3,7 @@
     ViewData["Title"] = "Productos";
     var estado = (string)ViewBag.Estado;
     var search = (string?)ViewBag.Search;
+    var esAdministrador = User.IsInRole(Roles.Administrador);
 }
 
 <h1>Productos</h1>
@@ -38,7 +39,7 @@
     <input type="hidden" name="estado" value="@estado" />
     <div class="col-auto">
         <input type="text" name="search" class="form-control"
-               placeholder="Buscar por nombre o categoría"
+               placeholder="Buscar por código, nombre o categoría"
                value="@ViewBag.Search" />
     </div>
     <div class="col-auto">
@@ -50,9 +51,15 @@
 <table class="table table-striped">
     <thead>
         <tr>
+            <th>Código</th>
             <th>Nombre</th>
             <th>Categoria</th>
             <th class="text-end">Stock</th>
+            <th class="text-end">Stock mínimo</th>
+            @if (esAdministrador)
+            {
+                <th class="text-end">Costo</th>
+            }
             <th class="text-end">Precio</th>
             <th></th>
         </tr>
@@ -61,6 +68,7 @@
         @foreach (var p in Model)
         {
             <tr>
+                <td>@p.Codigo</td>
                 <td>
                     @p.Nombre
                     @if (!p.Activo)
@@ -70,6 +78,11 @@
                 </td>
                 <td>@p.Categoria</td>
                 <td class="text-end">@p.Stock</td>
+                <td class="text-end">@p.StockMinimo</td>
+                @if (esAdministrador)
+                {
+                    <td class="text-end">@p.CostoNeto.ToString("C")</td>
+                }
                 <td class="text-end">@p.Precio.ToString("C")</td>
                 <td>
                     <a class="btn btn-sm btn-info" asp-action="Details" asp-route-id="@p.Id_Producto">Ver</a>
@@ -98,7 +111,7 @@
         }
         @if (!Model.Any())
         {
-            <tr><td colspan="5" class="text-center">No hay productos para mostrar.</td></tr>
+            <tr><td colspan="@(esAdministrador ? 8 : 7)" class="text-center">No hay productos para mostrar.</td></tr>
         }
     </tbody>
 </table>

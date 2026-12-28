@@ -203,10 +203,20 @@ namespace Veterinaria_AppWeb.Migrations
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("AlicuotaIVA")
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<string>("Categoria")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("CostoNeto")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -219,7 +229,14 @@ namespace Veterinaria_AppWeb.Migrations
                     b.Property<int>("Stock")
                         .HasColumnType("int");
 
+                    b.Property<int>("StockMinimo")
+                        .HasColumnType("int");
+
                     b.HasKey("Id_Producto");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasFilter("[Codigo] IS NOT NULL");
 
                     b.ToTable("Productos");
                 });
@@ -235,6 +252,9 @@ namespace Veterinaria_AppWeb.Migrations
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("AlicuotaIVA")
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<string>("Descripcion")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -243,6 +263,9 @@ namespace Veterinaria_AppWeb.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("PrecioFinal")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id_Servicio");
 

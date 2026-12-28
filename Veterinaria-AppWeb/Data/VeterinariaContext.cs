@@ -14,5 +14,16 @@ namespace Veterinaria_AppWeb.Data
         public DbSet<Turno> Turnos { get; set; }
         public DbSet<Venta> Ventas { get; set; }
         public DbSet<DetalleVenta> DetallesVenta { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            // El código es opcional: solo es único entre los productos que lo tienen cargado
+            modelBuilder.Entity<Producto>()
+                .HasIndex(p => p.Codigo)
+                .IsUnique()
+                .HasFilter("[Codigo] IS NOT NULL");
+        }
     }
 }
