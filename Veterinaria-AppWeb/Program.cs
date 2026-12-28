@@ -2,17 +2,15 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.EntityFrameworkCore;
-using System.Globalization;
+using Veterinaria_AppWeb;
 using Veterinaria_AppWeb.Data;
 using Veterinaria_AppWeb.Models;
 using Veterinaria_AppWeb.Seguridad;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Forzar cultura para binding de números
-var defaultCulture = new CultureInfo("es-AR");
-defaultCulture.NumberFormat.NumberDecimalSeparator = ".";
-defaultCulture.NumberFormat.CurrencyDecimalSeparator = ".";
+// es-AR con coma decimal en moneda y punto en números (ver CulturaApp)
+var defaultCulture = CulturaApp.Crear();
 
 // Add services to the container.
 builder.Services.AddControllersWithViews(options =>
@@ -104,3 +102,6 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.Run();
+
+// Los tests de integración necesitan acceder a Program (WebApplicationFactory<Program>).
+public partial class Program { }

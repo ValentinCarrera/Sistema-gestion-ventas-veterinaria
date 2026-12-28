@@ -1,9 +1,6 @@
 ﻿@model IEnumerable<Veterinaria_AppWeb.Models.Venta>
-@using System.Globalization
 @{
     ViewData["Title"] = "Ventas del Día";
-    // Cultura para pesos argentinos
-    var ars = new CultureInfo("es-AR");
 }
 
 <h1 class="mb-4">Ventas</h1>
@@ -33,19 +30,19 @@
     <ul class="list-group">
         <li class="list-group-item d-flex justify-content-between">
             <strong>Total Ventas:</strong>
-            <span>@(((decimal)ViewBag.TotalDia).ToString("C", ars))</span>
+            <span>@(((decimal)ViewBag.TotalDia).ToString("C"))</span>
         </li>
         <li class="list-group-item d-flex justify-content-between">
-            Efectivo: <span>@(((decimal)ViewBag.TotalEfectivo).ToString("C", ars))</span>
+            Efectivo: <span>@(((decimal)ViewBag.TotalEfectivo).ToString("C"))</span>
         </li>
         <li class="list-group-item d-flex justify-content-between">
-            Débito: <span>@(((decimal)ViewBag.TotalDebito).ToString("C", ars))</span>
+            Débito: <span>@(((decimal)ViewBag.TotalDebito).ToString("C"))</span>
         </li>
         <li class="list-group-item d-flex justify-content-between">
-            Crédito: <span>@(((decimal)ViewBag.TotalCredito).ToString("C", ars))</span>
+            Crédito: <span>@(((decimal)ViewBag.TotalCredito).ToString("C"))</span>
         </li>
         <li class="list-group-item d-flex justify-content-between">
-            Transferencia: <span>@(((decimal)ViewBag.TotalTransferencia).ToString("C", ars))</span>
+            Transferencia: <span>@(((decimal)ViewBag.TotalTransferencia).ToString("C"))</span>
         </li>
     </ul>
 </div>
@@ -68,18 +65,18 @@
                 <tr>
                     <td>@v.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
                     <td>@v.FormaDePago</td>
-                    <td>@v.MontoTotal.ToString("C", ars)</td>
+                    <td>@v.MontoTotal.ToString("C")</td>
                     <td>
                         <ul class="mb-0">
                             @foreach (var d in v.Detalles)
                             {
                                 if (d.Producto != null)
                                 {
-                                    <li>@d.Cantidad x @d.Producto.Nombre (@d.PrecioUnitario.ToString("C", ars))</li>
+                                    <li>@d.Cantidad x @d.Producto.Nombre (@d.PrecioUnitario.ToString("C"))</li>
                                 }
                                 else if (d.Servicio != null)
                                 {
-                                    <li>@d.Cantidad x @d.Servicio.Nombre (@d.PrecioUnitario.ToString("C", ars))</li>
+                                    <li>@d.Cantidad x @d.Servicio.Nombre (@d.PrecioUnitario.ToString("C"))</li>
                                 }
                             }
                         </ul>

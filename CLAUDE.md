@@ -60,7 +60,7 @@ ASP.NET Core Identity con vistas propias (no se usa Identity UI). `VeterinariaCo
 - **Renglones dinámicos:** `Views/Ventas/Create.cshtml` clona una plantilla con `Detalles[__index__]` y reindexa los `name` e `id` al agregar o quitar, para que funcione el model binding. Al cambiar `DetalleVentaForm.cshtml` hay que conservar las clases que usa ese script (`detalle-venta`, `producto-select`, `servicio-select`, `btn-remove-item`).
 - **Formas de pago:** son strings literales ("Efectivo", "Débito", "Crédito", "Transferencia") repetidos en `VentasController`, `ReportesController` y los ViewModels de reportes. Agregar una requiere actualizar todos.
 - **Turnos:** debe haber al menos 60 minutos entre turnos del mismo día (`BUFFER_MINUTOS`), y no se agendan en fecha u horario pasados. Las dos reglas están en `ValidarFechaYHorarioAsync`, que usan Create y Edit. Un turno pasado se puede editar si no cambian su fecha ni su horario. El `min` del input de fecha en `TurnoForm` solo se pone en turnos nuevos.
-- **Cultura:** `Program.cs` fuerza `es-AR` con punto como separador decimal, para que coincida con los `<input type="number">`. Cambiarlo rompe el binding de precios.
+- **Cultura:** `CulturaApp` define la `es-AR` que usa `Program.cs`: coma decimal en moneda (`$ 1.500,25`) y punto decimal en números. El punto en números hace falta para que coincida con los `<input type="number">`, el combo de alícuota y los límites de `[Range]`; cambiarlo rompe el binding de precios. Los importes se muestran siempre con `ToString("C")`, nunca con `"N"`: ahí el punto sería decimal y de miles a la vez.
 
 ### Problemas conocidos
 

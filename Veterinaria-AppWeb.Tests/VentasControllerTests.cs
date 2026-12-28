@@ -226,6 +226,38 @@ namespace Veterinaria_AppWeb.Tests
             Assert.Equal(10, StockDe(alimento));
         }
 
+        // ---------- Formulario de venta ----------
+
+        [Fact]
+        public void NuevaVenta_ElComboMuestraElPrecioConComaDecimalYPuntoDeMiles()
+        {
+            using (var contexto = _base.CrearContexto())
+            {
+                contexto.Productos.Add(new Producto
+                {
+                    Nombre = "Alimento", Categoria = "General", Stock = 3, Precio = 1500.25m
+                });
+                contexto.Productos.Add(new Producto
+                {
+                    Nombre = "Equipo", Categoria = "General", Stock = 1, Precio = 1234567.89m
+                });
+                contexto.SaveChanges();
+            }
+            using var cultura = new CulturaDePrueba();
+
+            var vista = Assert.IsType<ViewResult>(new VentasController(_base.CrearContexto()).Create());
+
+            var formulario = Assert.IsType<VentaViewModel>(vista.Model);
+            var esperados = new[]
+            {
+                "Alimento (Stock: 3 - $ 1.500,25)",
+                "Equipo (Stock: 1 - $ 1.234.567,89)"
+            };
+            Assert.Equal(esperados, formulario.Productos.Select(o => TextoHtml.Normalizar(o.Text)));
+            Assert.Equal(esperados,
+                Assert.Single(formulario.Detalles).ProductosDisponibles.Select(o => TextoHtml.Normalizar(o.Text)));
+        }
+
         // ---------- Eliminar venta ----------
 
         [Fact]

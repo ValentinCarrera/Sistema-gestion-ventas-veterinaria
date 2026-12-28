@@ -292,7 +292,7 @@ namespace Veterinaria_AppWeb.Controllers
         .Select(p => new SelectListItem
         {
             Value = p.Id_Producto.ToString(),
-            Text = $"{p.Nombre} (Stock: {p.Stock} - ${p.Precio})"
+            Text = $"{p.Nombre} (Stock: {p.Stock} - {p.Precio.ToString("C")})"
         })
         .ToList();
 

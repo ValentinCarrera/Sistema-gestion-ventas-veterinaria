@@ -20,5 +20,18 @@ namespace Veterinaria_AppWeb.Tests
 
             Assert.Equal(opcion, Assert.Single(RenderizadorDeVistas.OpcionesSeleccionadas(html)));
         }
+
+        [Fact]
+        public async Task PrecioSugerido_ElValorDelInputSaleConPuntoYSinMiles()
+        {
+            var formulario = new ServicioViewModel { PrecioFinal = 1234567.89m };
+
+            var html = await RenderizadorDeVistas.RenderizarAsync("~/Views/Servicios/ServicioForm.cshtml", formulario);
+
+            var input = TextoHtml.Input(html, "PrecioFinal");
+            Assert.Equal("1234567.89", input["value"]);
+            Assert.Equal("0", input["data-val-range-min"]);
+            Assert.Equal("9999999999", input["data-val-range-max"]);
+        }
     }
 }

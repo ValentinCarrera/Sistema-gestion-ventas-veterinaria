@@ -53,7 +53,28 @@ namespace Veterinaria_AppWeb.Tests
             AssertSoloError(formulario, nameof(ServicioViewModel.AlicuotaIVA));
         }
 
-        private static decimal Decimal(string texto) => decimal.Parse(texto, CultureInfo.InvariantCulture);
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)] // como lo manda el navegador, con el campo __Invariant
+        public async Task Formulario_PrecioSugeridoYAlicuotaConPunto_SeLeenSinPerderLosDecimales(bool conInvariant)
+        {
+            var campos = new List<(string, string)>
+            {
+                ("Nombre", "Consulta"), ("PrecioFinal", "1500.25"), ("AlicuotaIVA", "10.5")
+            };
+            if (conInvariant)
+            {
+                campos.Add(("__Invariant", "PrecioFinal"));
+            }
+
+            var lectura = await LectorDeFormularios.LeerAsync<ServicioViewModel>(campos.ToArray());
+
+            Assert.True(lectura.Estado.IsValid, string.Join(", ", lectura.CamposConError()));
+            Assert.Equal(1500.25m, lectura.Modelo.PrecioFinal);
+            Assert.Equal(10.5m, lectura.Modelo.AlicuotaIVA);
+        }
+
+        private static decimal Decimal(string texto) =>decimal.Parse(texto, CultureInfo.InvariantCulture);
 
         private static ServicioViewModel Formulario() => new() { Nombre = "Consulta" };
 
