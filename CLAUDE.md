@@ -12,10 +12,11 @@ Desde la raíz del repositorio (la ruta contiene espacios: usar comillas):
 
 ```powershell
 dotnet build Veterinaria-AppWeb.sln
+dotnet test Veterinaria-AppWeb.sln
 dotnet run --project Veterinaria-AppWeb --launch-profile https   # https://localhost:7015, http://localhost:5067
 ```
 
-Todavía no hay proyecto de tests (se crea en la etapa 1, en `Veterinaria-AppWeb.Tests/`) ni linter. El build muestra advertencias de nulabilidad (CS8618, CS8602, CS8601) que ya existían.
+Los tests están en `Veterinaria-AppWeb.Tests/`. No hay linter. El build muestra advertencias de nulabilidad (CS8618, CS8602, CS8601) que ya existían.
 
 Migraciones (requieren `dotnet tool install --global dotnet-ef --version 8.*`):
 
