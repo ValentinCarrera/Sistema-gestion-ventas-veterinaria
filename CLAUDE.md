@@ -15,7 +15,7 @@ dotnet build Veterinaria-AppWeb.sln
 dotnet run --project Veterinaria-AppWeb --launch-profile https   # https://localhost:7015, http://localhost:5067
 ```
 
-No hay proyecto de tests ni linter. El build muestra advertencias de nulabilidad (CS8618, CS8602, CS8601) que ya existían.
+Todavía no hay proyecto de tests (se crea en la etapa 1, en `Veterinaria-AppWeb.Tests/`) ni linter. El build muestra advertencias de nulabilidad (CS8618, CS8602, CS8601) que ya existían.
 
 Migraciones (requieren `dotnet tool install --global dotnet-ef --version 8.*`):
 
@@ -65,3 +65,25 @@ ASP.NET Core Identity con vistas propias (no se usa Identity UI). `VeterinariaCo
 
 - Las ventas no se editan: para corregir una se elimina y se vuelve a cargar, y la nueva queda con la fecha actual.
 - La migración `AgregarCampoActivoProducto` usaba `defaultValue: false` (ya corregido a `true`). En las bases donde se aplicó con el valor viejo, los productos que existían quedaron inactivos y hay que reactivarlos a mano, desde la pestaña Inactivos o con un `UPDATE`. Editar la migración no cambia las bases donde ya se aplicó.
+
+## Decisiones del negocio
+
+Acordadas con el dueño del proyecto. Describen el sistema al que se apunta: parte todavía no está implementada.
+
+- La veterinaria es Responsable Inscripto en IVA.
+- Los precios de productos y servicios son siempre finales (IVA incluido) y no cambian si la venta se factura o no.
+- El IVA nunca se suma al vender: se extrae del precio final. Por renglón: `neto = total del renglón / (1 + alícuota / 100)` e `IVA = total − neto`, con `decimal` y redondeo a 2 decimales (`MidpointRounding.AwayFromZero`). Los descuentos se aplican antes de separar el IVA.
+- Productos y servicios tienen alícuota de IVA (21% por defecto). El costo del producto se guarda neto, sin IVA.
+- Cada renglón de venta guarda los valores del momento (precio, alícuota, neto, IVA y costo). Los reportes suman esos valores: nunca recalculan con los datos actuales del producto.
+- El cliente es opcional en una venta (consumidor final). Vender a cuenta corriente o facturar a nombre de alguien exige un cliente cargado.
+- La factura electrónica (ARCA) es opcional por venta y se puede emitir más tarde. Una venta sin factura queda como "sin facturar" y puede entregar un comprobante interno, no fiscal. Anular una venta facturada requiere nota de crédito.
+- Hay cuenta corriente de clientes y de proveedores.
+- No se manejan lote ni vencimiento.
+- Todo cambio de stock debe quedar registrado en un movimiento de stock.
+
+## Equipo de agentes
+
+Los agentes están en `.claude/agents/` y sus hooks en `.claude/hooks/` (PowerShell). Se trabaja desde la raíz del repositorio con `claude --agent orchestrator`, que reparte entre `implementer`, `tester` y `reviewer`.
+
+- Solo la persona aplica migraciones, hace commit y push, y prueba la app en el navegador.
+- Los tests van en `Veterinaria-AppWeb.Tests/` (xUnit con SQLite en memoria). Es la única carpeta donde puede escribir el tester; si se renombra, hay que cambiarla también en `solo_tests.ps1`.
