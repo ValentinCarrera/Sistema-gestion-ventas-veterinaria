@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Veterinaria_AppWeb.Controllers;
 using Veterinaria_AppWeb.Models;
 using Veterinaria_AppWeb.ViewModels;
@@ -476,53 +477,312 @@ namespace Veterinaria_AppWeb.Tests
             Assert.Equal(3, guardado.Stock);
         }
 
-        // ---------- Reponer ----------
+        // ---------- Ajustar stock: formulario ----------
 
-        [Theory]
-        [InlineData(true, 5, 15, 5)]
-        [InlineData(false, 25, 25, 15)]
-        [InlineData(false, 4, 4, -6)]
-        public async Task Reponer_CambiaElStockYRegistraUnAjuste(
-            bool sumar, int cantidad, int stockFinal, int diferencia)
+        [Fact]
+        public async Task AjustarStockGet_MuestraNombreYStockConModoSumarORestar()
         {
             var id = Sembrar("Alimento");
 
-            var (controlador, resultado) = await Reponer(id, cantidad, sumar);
+            var resultado = await Controladores.Productos(_base.CrearContexto()).AjustarStock(id);
 
-            AssertRedirigeAIndex(resultado);
-            Assert.Equal(stockFinal, Assert.Single(Guardados()).Stock);
-            var movimiento = Assert.Single(Movimientos());
-            Assert.Equal(id, movimiento.Id_Producto);
-            Assert.Equal(TipoMovimientoStock.Ajuste, movimiento.Tipo);
-            Assert.Equal("Reposición manual", movimiento.Motivo);
-            Assert.Equal(diferencia, movimiento.Cantidad);
-            Assert.Equal(stockFinal, movimiento.StockResultante);
-            Assert.Equal($"✅ Se actualizó el stock de Alimento. Stock actual: {stockFinal}",
-                controlador.TempData["SuccessMessage"]);
+            var modelo = ModeloAjuste(resultado);
+            Assert.Equal(id, modelo.Id_Producto);
+            Assert.Equal("Alimento", modelo.Nombre);
+            Assert.Equal(10, modelo.StockActual);
+            Assert.Equal(ModoAjusteStock.SumarORestar, modelo.Modo);
         }
 
         [Fact]
-        public async Task Reponer_ReemplazandoConElMismoValor_NoRegistraMovimiento()
+        public async Task AjustarStockGet_ProductoInexistente_DevuelveNotFound()
         {
-            var id = Sembrar("Alimento");
+            var resultado = await Controladores.Productos(_base.CrearContexto()).AjustarStock(9999);
 
-            var (controlador, resultado) = await Reponer(id, 10, sumar: false);
-
-            AssertRedirigeAIndex(resultado);
-            Assert.Equal(10, Assert.Single(Guardados()).Stock);
-            Assert.Empty(Movimientos());
-            Assert.Equal("✅ Se actualizó el stock de Alimento. Stock actual: 10",
-                controlador.TempData["SuccessMessage"]);
+            Assert.IsType<NotFoundResult>(resultado);
         }
 
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public async Task Reponer_ProductoInexistente_DevuelveNotFound(bool sumar)
+        public async Task AjustarStock_ProductoInexistente_DevuelveNotFound(bool formularioValido)
         {
-            var (_, resultado) = await Reponer(9999, 5, sumar);
+            var formulario = formularioValido ? Sumar(9999, 5) : new AjusteStockViewModel { Id_Producto = 9999 };
+
+            var (_, resultado) = await Ajustar(formulario);
 
             Assert.IsType<NotFoundResult>(resultado);
+            Assert.Empty(Movimientos());
+        }
+
+        // ---------- Ajustar stock: sumar o restar ----------
+
+        [Theory]
+        [InlineData(5, 15)]
+        [InlineData(-4, 6)]
+        [InlineData(-10, 0)]
+        [InlineData(int.MaxValue - 10, int.MaxValue)]
+        public async Task AjustarStock_SumarORestar_CambiaElStockYRegistraUnAjuste(int cantidad, int stockFinal)
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Ajustar(Sumar(id, cantidad, "Rotura"));
+
+            AssertAjustado(controlador, resultado, id, stockFinal, cantidad, "Rotura");
+        }
+
+        [Theory]
+        [InlineData(null, "Ingresá la cantidad a sumar o restar.")]
+        [InlineData(0, "La cantidad no puede ser 0.")]
+        [InlineData(-11, "No se pueden restar 11 unidades: el stock actual es 10.")]
+        [InlineData(int.MinValue, "No se pueden restar 2147483648 unidades: el stock actual es 10.")]
+        [InlineData(int.MaxValue - 9, "El stock no puede superar 2147483647.")]
+        [InlineData(int.MaxValue, "El stock no puede superar 2147483647.")]
+        public async Task AjustarStock_CantidadNoPermitida_NoModificaNada(int? cantidad, string mensaje)
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Ajustar(Sumar(id, cantidad));
+
+            AssertRechazado(controlador, resultado, "Cantidad", mensaje);
+        }
+
+        [Theory]
+        [InlineData(3)]
+        [InlineData(null)]
+        public async Task AjustarStock_SumarORestarConStockMostradoViejo_SeAplicaSobreElDeLaBase(int? stockMostrado)
+        {
+            var id = Sembrar("Alimento");
+            var formulario = Sumar(id, -4);
+            formulario.StockActual = stockMostrado;
+            formulario.Contado = -1; // del otro modo: no molesta
+
+            var (controlador, resultado) = await Ajustar(formulario);
+
+            AssertAjustado(controlador, resultado, id, 6, -4, "Merma");
+        }
+
+        // ---------- Ajustar stock: inventario ----------
+
+        [Theory]
+        [InlineData(0, -10)]
+        [InlineData(4, -6)]
+        [InlineData(25, 15)]
+        public async Task AjustarStock_Inventario_DejaLoContadoYRegistraLaDiferencia(int contado, int diferencia)
+        {
+            var id = Sembrar("Alimento");
+            var formulario = Contar(id, contado, stockMostrado: 10);
+            formulario.Cantidad = 0; // del otro modo: no molesta
+
+            var (controlador, resultado) = await Ajustar(formulario);
+
+            AssertAjustado(controlador, resultado, id, contado, diferencia, "Inventario");
+        }
+
+        [Fact]
+        public async Task AjustarStock_InventarioSinDiferencia_NoRegistraMovimientoYLoAvisa()
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Ajustar(Contar(id, 10, stockMostrado: 10));
+
+            AssertRedirigeAIndex(resultado);
+            Assert.Equal(10, Assert.Single(Guardados()).Stock);
+            Assert.Empty(Movimientos());
+            Assert.Equal("✅ El stock de Alimento coincide con lo contado: 10.",
+                controlador.TempData["SuccessMessage"]);
+        }
+
+        [Theory]
+        [InlineData(null, "Ingresá la cantidad contada (puede ser 0).")]
+        [InlineData(-1, "La cantidad contada debe ser 0 o mayor.")]
+        [InlineData(int.MinValue, "La cantidad contada debe ser 0 o mayor.")]
+        public async Task AjustarStock_ContadoNoPermitido_NoModificaNada(int? contado, string mensaje)
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Ajustar(Contar(id, contado, stockMostrado: 10));
+
+            AssertRechazado(controlador, resultado, "Contado", mensaje);
+        }
+
+        [Theory]
+        [InlineData(null, 7)]
+        [InlineData(8, 7)]
+        [InlineData(12, 12)]
+        public async Task AjustarStock_InventarioConStockMostradoDistintoDelDeLaBase_AvisaYNoGuarda(
+            int? stockMostrado, int contado)
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Ajustar(Contar(id, contado, stockMostrado));
+
+            AssertRechazado(controlador, resultado, "", MensajeStockCambiado(10));
+            Assert.Equal(contado, ModeloAjuste(resultado).Contado);
+        }
+
+        // ---------- Ajustar stock: modo y motivo ----------
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(99)]
+        public async Task AjustarStock_ModoAusenteOInvalido_NoModificaNada(int? modo)
+        {
+            var id = Sembrar("Alimento");
+            var formulario = Sumar(id, 5);
+            formulario.Modo = (ModoAjusteStock?)modo;
+            formulario.Contado = 5;
+            formulario.StockActual = 10;
+
+            var (controlador, resultado) = await Ajustar(formulario);
+
+            AssertRechazado(controlador, resultado, "Modo", "Elegí un modo de ajuste válido.");
+        }
+
+        [Theory]
+        [InlineData("Merma")]
+        [InlineData("Rotura")]
+        [InlineData("Inventario")]
+        [InlineData("Reposición")]
+        public async Task AjustarStock_MotivoDeLaLista_SeGuardaTalCualEIgnoraElDetalle(string motivo)
+        {
+            var id = Sembrar("Alimento");
+            var formulario = Sumar(id, 1, motivo);
+            formulario.MotivoOtro = new string('x', 500);
+
+            var (controlador, resultado) = await Ajustar(formulario);
+
+            AssertAjustado(controlador, resultado, id, 11, 1, motivo);
+        }
+
+        [Theory]
+        [InlineData(null, "El motivo es obligatorio.")]
+        [InlineData("", "El motivo es obligatorio.")]
+        [InlineData("   ", "El motivo es obligatorio.")]
+        [InlineData("Robo", "Elegí un motivo de la lista.")]
+        [InlineData("merma", "Elegí un motivo de la lista.")]
+        [InlineData("Otro: robo", "Elegí un motivo de la lista.")]
+        public async Task AjustarStock_MotivoAusenteOFueraDeLaLista_NoModificaNada(string? motivo, string mensaje)
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Ajustar(Sumar(id, 5, motivo));
+
+            AssertRechazado(controlador, resultado, "Motivo", mensaje);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public async Task AjustarStock_MotivoOtroSinTexto_NoModificaNada(string? detalle)
+        {
+            var id = Sembrar("Alimento");
+            var formulario = Sumar(id, 5, "Otro");
+            formulario.MotivoOtro = detalle;
+
+            var (controlador, resultado) = await Ajustar(formulario);
+
+            AssertRechazado(controlador, resultado, "MotivoOtro", "Escribí el motivo.");
+        }
+
+        [Fact]
+        public async Task AjustarStock_MotivoOtro_SeGuardaRecortadoConElPrefijo()
+        {
+            var id = Sembrar("Alimento");
+            var formulario = Sumar(id, -2, "Otro");
+            formulario.MotivoOtro = "  Muestra gratis  ";
+
+            var (controlador, resultado) = await Ajustar(formulario);
+
+            AssertAjustado(controlador, resultado, id, 8, -2, "Otro: Muestra gratis");
+        }
+
+        [Fact]
+        public async Task AjustarStock_MotivoOtroDe194Caracteres_SeGuardaCon200EnTotal()
+        {
+            var id = Sembrar("Alimento");
+            var texto = new string('a', 194);
+            var formulario = Sumar(id, 1, "Otro");
+            formulario.MotivoOtro = $"  {texto}  "; // los espacios de los extremos no cuentan
+
+            var (_, resultado) = await Ajustar(formulario);
+
+            AssertRedirigeAIndex(resultado);
+            var motivo = Assert.Single(Movimientos()).Motivo!;
+            Assert.Equal("Otro: " + texto, motivo);
+            Assert.Equal(200, motivo.Length);
+        }
+
+        [Fact]
+        public async Task AjustarStock_MotivoOtroDe195Caracteres_NoModificaNada()
+        {
+            var id = Sembrar("Alimento");
+            var formulario = Sumar(id, 1, "Otro");
+            formulario.MotivoOtro = new string('a', 195);
+
+            var (controlador, resultado) = await Ajustar(formulario);
+
+            AssertRechazado(controlador, resultado, "MotivoOtro", "El motivo no puede superar los 194 caracteres.");
+        }
+
+        // ---------- Ajustar stock: cambios de otra operación y fallas ----------
+
+        [Theory]
+        [InlineData(3, 25)]
+        [InlineData(3, 10)] // sin diferencia contra lo que mostraba la pantalla
+        [InlineData(15, 4)]
+        public async Task AjustarStock_InventarioYElStockCambiaAntesDeGuardar_NoLoPisa(int stockNuevo, int contado)
+        {
+            var id = Sembrar("Alimento");
+            var cambio = new CambioDeStockAntesDeLaTransaccion(id, stockNuevo);
+
+            var (controlador, resultado) = await Ajustar(Contar(id, contado, stockMostrado: 10), cambio);
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            AssertRechazado(controlador, resultado, "", MensajeStockCambiado(stockNuevo), stockNuevo);
+        }
+
+        [Fact]
+        public async Task AjustarStock_RestarYElStockBajaAntesDeGuardar_NoDejaNegativo()
+        {
+            var id = Sembrar("Alimento");
+            var cambio = new CambioDeStockAntesDeLaTransaccion(id, 1);
+
+            var (controlador, resultado) = await Ajustar(Sumar(id, -5), cambio);
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            AssertRechazado(controlador, resultado, "Cantidad",
+                "No se pueden restar 5 unidades: el stock actual es 1.", stockEnBase: 1);
+        }
+
+        [Theory]
+        [InlineData(5, 3, 8)]
+        [InlineData(-5, 7, 2)]
+        public async Task AjustarStock_SumarORestarYElStockCambiaAntesDeGuardar_SeAplicaSobreElNuevo(
+            int cantidad, int stockNuevo, int stockFinal)
+        {
+            var id = Sembrar("Alimento");
+            var cambio = new CambioDeStockAntesDeLaTransaccion(id, stockNuevo);
+
+            var (controlador, resultado) = await Ajustar(Sumar(id, cantidad), cambio);
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            AssertAjustado(controlador, resultado, id, stockFinal, cantidad, "Merma");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AjustarStock_FallaElGuardadoDelMovimiento_NoQuedaNadaAMedias(bool inventario)
+        {
+            var id = Sembrar("Alimento");
+            var falla = new FallaAlGuardarCuando(FallaAlGuardarCuando.SeAgregaUnMovimiento);
+            var formulario = inventario ? Contar(id, 4, stockMostrado: 10) : Sumar(id, -6);
+
+            await Assert.ThrowsAsync<FalloSimuladoAlGuardarException>(() => Ajustar(formulario, falla));
+
+            Assert.True(falla.SeEjecuto, "No se llegó a simular la falla al guardar el movimiento.");
+            Assert.Equal(10, Assert.Single(Guardados()).Stock);
             Assert.Empty(Movimientos());
         }
 
@@ -579,11 +839,21 @@ namespace Veterinaria_AppWeb.Tests
             return (controlador, await controlador.Edit(formulario.Id_Producto, formulario));
         }
 
-        private async Task<(ProductosController, IActionResult)> Reponer(int id, int cantidad, bool sumar)
+        private static AjusteStockViewModel Sumar(int id, int? cantidad, string? motivo = "Merma") =>
+            new() { Id_Producto = id, Modo = ModoAjusteStock.SumarORestar, Cantidad = cantidad, Motivo = motivo };
+
+        private static AjusteStockViewModel Contar(int id, int? contado, int? stockMostrado) =>
+            new()
+            {
+                Id_Producto = id, Modo = ModoAjusteStock.Inventario, Contado = contado,
+                StockActual = stockMostrado, Motivo = "Inventario"
+            };
+
+        private async Task<(ProductosController, IActionResult)> Ajustar(
+            AjusteStockViewModel formulario, params IInterceptor[] interceptores)
         {
-            var controlador = Controladores.Productos(_base.CrearContexto());
-            var formulario = new ReposicionStockViewModel { Id_Producto = id, Cantidad = cantidad, Sumar = sumar };
-            return (controlador, await controlador.Reponer(formulario));
+            var controlador = Controladores.Productos(_base.CrearContexto(interceptores));
+            return (controlador, await controlador.AjustarStock(formulario));
         }
 
         private async Task<List<ProductoViewModel>> Listar(string? busqueda)
@@ -611,6 +881,46 @@ namespace Veterinaria_AppWeb.Tests
         {
             var vista = Assert.IsType<ViewResult>(resultado);
             return Assert.IsType<ProductoViewModel>(vista.Model);
+        }
+
+        private static AjusteStockViewModel ModeloAjuste(IActionResult resultado)
+        {
+            var vista = Assert.IsType<ViewResult>(resultado);
+            return Assert.IsType<AjusteStockViewModel>(vista.Model);
+        }
+
+        private static string MensajeStockCambiado(int stock) =>
+            $"El stock cambió desde que se abrió la pantalla: ahora es {stock}. " +
+            "Revisá la cantidad contada y volvé a confirmar.";
+
+        private void AssertAjustado(ProductosController controlador, IActionResult resultado,
+            int id, int stockFinal, int cantidad, string motivo)
+        {
+            AssertRedirigeAIndex(resultado);
+            Assert.Equal(stockFinal, Assert.Single(Guardados()).Stock);
+            var movimiento = Assert.Single(Movimientos());
+            Assert.Equal(id, movimiento.Id_Producto);
+            Assert.Equal(TipoMovimientoStock.Ajuste, movimiento.Tipo);
+            Assert.Equal(cantidad, movimiento.Cantidad);
+            Assert.Equal(stockFinal, movimiento.StockResultante);
+            Assert.Equal(motivo, movimiento.Motivo);
+            Assert.Equal($"✅ Se ajustó el stock de Alimento. Stock actual: {stockFinal}",
+                controlador.TempData["SuccessMessage"]);
+        }
+
+        // Un único error en ese campo, sin cambios en la base y con el formulario mostrando el stock de la base
+        private void AssertRechazado(ProductosController controlador, IActionResult resultado,
+            string campo, string mensaje, int stockEnBase = 10)
+        {
+            var modelo = ModeloAjuste(resultado);
+            Assert.Equal("Alimento", modelo.Nombre);
+            Assert.Equal(stockEnBase, modelo.StockActual);
+            var conError = Assert.Single(controlador.ModelState, e => e.Value!.Errors.Count > 0);
+            Assert.Equal(campo, conError.Key);
+            Assert.Equal(mensaje, Assert.Single(conError.Value!.Errors).ErrorMessage);
+            Assert.Equal(stockEnBase, Assert.Single(Guardados()).Stock);
+            Assert.Empty(Movimientos());
+            Assert.Null(controlador.TempData["SuccessMessage"]);
         }
 
         private static void AssertCamposNuevos(ProductoViewModel producto)

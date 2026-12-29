@@ -13,8 +13,6 @@ namespace Veterinaria_AppWeb.Controllers
 {
     public class ProductosController : Controller
     {
-        private const string MotivoReposicion = "Reposición manual";
-
         private readonly VeterinariaContext _context;
         private readonly StockService _stockService;
 
@@ -381,55 +379,183 @@ namespace Veterinaria_AppWeb.Controllers
                                                            p.Codigo.ToUpper() == codigoNormalizado);
         }
 
-
-        // GET: Productos/Reponer
-        public async Task<IActionResult> Reponer(int id)
+        // GET: Productos/AjustarStock
+        [Authorize(Roles = Roles.Administrador)]
+        public async Task<IActionResult> AjustarStock(int id)
         {
-            var producto = await _context.Productos.FindAsync(id);
+            var producto = await LeerProductoAsync(id);
             if (producto == null) return NotFound();
 
-            var vm = new ReposicionStockViewModel
+            return View(new AjusteStockViewModel
             {
                 Id_Producto = producto.Id_Producto,
                 Nombre = producto.Nombre,
-                StockActual = producto.Stock
-            };
-            return View(vm);
+                StockActual = producto.Stock,
+                Modo = ModoAjusteStock.SumarORestar
+            });
         }
 
-        // POST: Productos/Reponer
+        // POST: Productos/AjustarStock
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Reponer(ReposicionStockViewModel vm)
+        [Authorize(Roles = Roles.Administrador)]
+        public async Task<IActionResult> AjustarStock(AjusteStockViewModel vm)
         {
-            // Repoblar campos que la vista necesita si volvemos a mostrarla
-            if (!ModelState.IsValid)
-            {
-                // Traer nombre/stock actual por si cambiaron en BD 
-                var productoTmp = await _context.Productos.FindAsync(vm.Id_Producto);
-                if (productoTmp != null)
-                {
-                    vm.Nombre = productoTmp.Nombre;
-                    vm.StockActual = productoTmp.Stock;
-                }
-                return View(vm);
-            }
-
-            var producto = await _context.Productos.FindAsync(vm.Id_Producto);
+            var producto = await LeerProductoAsync(vm.Id_Producto);
             if (producto == null) return NotFound();
 
-            // Suma la cantidad o reemplaza el stock por ella
-            var resultado = vm.Sumar
-                ? await _stockService.RegistrarEntradaAsync(
-                    producto.Id_Producto, vm.Cantidad, TipoMovimientoStock.Ajuste, MotivoReposicion)
-                : await _stockService.FijarStockAsync(
-                    producto.Id_Producto, vm.Cantidad, MotivoReposicion);
+            ValidarCantidadDelAjuste(vm, producto.Stock);
+            var motivo = ValidarMotivoDelAjuste(vm);
 
-            if (!resultado.Exitoso) return NotFound();
+            if (!ModelState.IsValid) return VistaAjustarStock(vm, producto);
 
-            TempData["SuccessMessage"] = $"✅ Se actualizó el stock de {producto.Nombre}. Stock actual: {resultado.StockResultante}";
+            var resultado = vm.Modo == ModoAjusteStock.Inventario
+                ? await FijarStockContadoAsync(producto.Id_Producto, vm.StockActual!.Value, vm.Contado!.Value, motivo)
+                : await SumarORestarStockAsync(producto.Id_Producto, vm.Cantidad!.Value, motivo);
+
+            if (!resultado.Exitoso)
+            {
+                // Otra operación cambió el producto después de validar
+                producto = await LeerProductoAsync(vm.Id_Producto);
+                if (producto == null) return NotFound();
+
+                if (vm.Modo == ModoAjusteStock.Inventario)
+                    AgregarErrorStockCambiado(producto.Stock);
+                else
+                    AgregarErrorStockNegativo(producto.Stock, vm.Cantidad!.Value);
+
+                return VistaAjustarStock(vm, producto);
+            }
+
+            var sinDiferencia = vm.Modo == ModoAjusteStock.Inventario && vm.Contado == vm.StockActual;
+            TempData["SuccessMessage"] = sinDiferencia
+                ? $"✅ El stock de {producto.Nombre} coincide con lo contado: {resultado.StockResultante}."
+                : $"✅ Se ajustó el stock de {producto.Nombre}. Stock actual: {resultado.StockResultante}";
             return RedirectToAction(nameof(Index));
         }
 
+        // Sin seguimiento: siempre trae los valores de la base
+        private Task<Producto?> LeerProductoAsync(int id) =>
+            _context.Productos.AsNoTracking().FirstOrDefaultAsync(p => p.Id_Producto == id);
+
+        // Vuelve a mostrar el formulario con el nombre y el stock de la base
+        private ViewResult VistaAjustarStock(AjusteStockViewModel vm, Producto producto)
+        {
+            vm.Nombre = producto.Nombre;
+            vm.StockActual = producto.Stock;
+            // Si no se quita, el campo oculto repetiría el stock recibido en lugar del nuevo
+            ModelState.Remove(nameof(vm.StockActual));
+            return View(nameof(AjustarStock), vm);
+        }
+
+        // Valida solo el campo del modo elegido
+        private void ValidarCantidadDelAjuste(AjusteStockViewModel vm, int stock)
+        {
+            // Un valor ilegible equivale a no haber recibido el stock: en Inventario se trata como un cambio
+            ModelState.Remove(nameof(vm.StockActual));
+
+            if (vm.Modo != ModoAjusteStock.SumarORestar) ModelState.Remove(nameof(vm.Cantidad));
+            if (vm.Modo != ModoAjusteStock.Inventario) ModelState.Remove(nameof(vm.Contado));
+
+            switch (vm.Modo)
+            {
+                case ModoAjusteStock.SumarORestar:
+                    if (vm.Cantidad == null)
+                        AgregarErrorNumeroFaltante(nameof(vm.Cantidad), "Ingresá la cantidad a sumar o restar.");
+                    else if (vm.Cantidad == 0)
+                        ModelState.AddModelError(nameof(vm.Cantidad), "La cantidad no puede ser 0.");
+                    else if ((long)stock + vm.Cantidad.Value < 0)
+                        AgregarErrorStockNegativo(stock, vm.Cantidad.Value);
+                    else if ((long)stock + vm.Cantidad.Value > int.MaxValue)
+                        ModelState.AddModelError(nameof(vm.Cantidad), $"El stock no puede superar {int.MaxValue}.");
+                    break;
+
+                case ModoAjusteStock.Inventario:
+                    if (vm.Contado == null)
+                        AgregarErrorNumeroFaltante(nameof(vm.Contado), "Ingresá la cantidad contada (puede ser 0).");
+                    else if (vm.Contado < 0)
+                        ModelState.AddModelError(nameof(vm.Contado), "La cantidad contada debe ser 0 o mayor.");
+
+                    if (vm.StockActual != stock)
+                        AgregarErrorStockCambiado(stock);
+                    break;
+
+                default:
+                    ModelState.Remove(nameof(vm.Modo));
+                    ModelState.AddModelError(nameof(vm.Modo), "Elegí un modo de ajuste válido.");
+                    break;
+            }
+        }
+
+        // Devuelve el motivo como se guarda en el movimiento
+        private string? ValidarMotivoDelAjuste(AjusteStockViewModel vm)
+        {
+            if (string.IsNullOrWhiteSpace(vm.Motivo))
+            {
+                ModelState.AddModelError(nameof(vm.Motivo), "El motivo es obligatorio.");
+                return null;
+            }
+
+            if (!MotivosAjusteStock.Todos.Contains(vm.Motivo))
+            {
+                ModelState.AddModelError(nameof(vm.Motivo), "Elegí un motivo de la lista.");
+                return null;
+            }
+
+            if (vm.Motivo != MotivosAjusteStock.Otro) return vm.Motivo;
+
+            var detalle = vm.MotivoOtro?.Trim();
+            if (string.IsNullOrEmpty(detalle))
+            {
+                ModelState.AddModelError(nameof(vm.MotivoOtro), "Escribí el motivo.");
+            }
+            else if (detalle.Length > MotivosAjusteStock.LargoMaximoOtro)
+            {
+                ModelState.AddModelError(nameof(vm.MotivoOtro),
+                    $"El motivo no puede superar los {MotivosAjusteStock.LargoMaximoOtro} caracteres.");
+            }
+
+            return MotivosAjusteStock.PrefijoOtro + detalle;
+        }
+
+        // Sin valor puede ser que esté vacío o que no se haya podido leer (con decimales o fuera de rango).
+        // En ese caso se reemplaza el mensaje de MVC, que está en inglés.
+        private void AgregarErrorNumeroFaltante(string campo, string mensajeVacio)
+        {
+            var ilegible = ModelState.TryGetValue(campo, out var entrada) && entrada.Errors.Count > 0;
+            ModelState.Remove(campo);
+            ModelState.AddModelError(campo, ilegible ? "Ingresá un número entero válido." : mensajeVacio);
+        }
+
+        private void AgregarErrorStockNegativo(int stock, int cantidad) =>
+            ModelState.AddModelError(nameof(AjusteStockViewModel.Cantidad),
+                $"No se pueden restar {-(long)cantidad} unidades: el stock actual es {stock}.");
+
+        private void AgregarErrorStockCambiado(int stock) =>
+            ModelState.AddModelError("",
+                $"El stock cambió desde que se abrió la pantalla: ahora es {stock}. Revisá la cantidad contada y volvé a confirmar.");
+
+        private Task<ResultadoStock> SumarORestarStockAsync(int idProducto, int cantidad, string? motivo) =>
+            cantidad > 0
+                ? _stockService.RegistrarEntradaAsync(idProducto, cantidad, TipoMovimientoStock.Ajuste, motivo)
+                : _stockService.RegistrarSalidaAsync(idProducto, -cantidad, TipoMovimientoStock.Ajuste, motivo);
+
+        // Falla si el stock de la base ya no es el que mostraba la pantalla
+        private async Task<ResultadoStock> FijarStockContadoAsync(
+            int idProducto, int stockMostrado, int contado, string? motivo)
+        {
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+
+            // No cambia ningún valor: comprueba el stock y bloquea la fila en un solo paso,
+            // para que no pueda cambiar antes de fijarlo
+            var bloqueados = await _context.Productos
+                .Where(p => p.Id_Producto == idProducto && p.Stock == stockMostrado)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Nombre, p => p.Nombre));
+            if (bloqueados == 0) return ResultadoStock.Fallido;
+
+            var resultado = await _stockService.FijarStockAsync(idProducto, contado, motivo);
+            if (resultado.Exitoso) await transaccion.CommitAsync();
+            return resultado;
+        }
     }
 }

@@ -1,0 +1,172 @@
+﻿@using Veterinaria_AppWeb.ViewModels
+@model AjusteStockViewModel
+@{
+    ViewData["Title"] = "Ajustar stock";
+}
+
+<h1>Ajustar stock</h1>
+
+<div>
+    <p><strong>Producto:</strong> @Model.Nombre</p>
+    <p><strong>Stock actual:</strong> @Model.StockActual</p>
+</div>
+
+@* autocomplete="off": que el navegador no restaure valores viejos al recargar *@
+<form asp-action="AjustarStock" method="post" id="ajusteForm" autocomplete="off">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id_Producto" />
+    <input type="hidden" asp-for="StockActual" />
+
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="mb-3">
+        <div class="form-check">
+            <input asp-for="Modo" type="radio" value="@ModoAjusteStock.SumarORestar" id="modoSumarORestar" class="form-check-input" />
+            <label for="modoSumarORestar" class="form-check-label">Sumar o restar</label>
+        </div>
+        <div class="form-check">
+            <input asp-for="Modo" type="radio" value="@ModoAjusteStock.Inventario" id="modoInventario" class="form-check-input" />
+            <label for="modoInventario" class="form-check-label">Inventario</label>
+        </div>
+        <span asp-validation-for="Modo" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3" id="grupoCantidad">
+        <label asp-for="Cantidad" class="form-label"></label>
+        <input asp-for="Cantidad" class="form-control" type="number" step="1" required />
+        <div class="form-text">Positiva para sumar, negativa para restar. Por ejemplo, -2 si se rompieron dos unidades.</div>
+        <span asp-validation-for="Cantidad" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3" id="grupoContado">
+        <label asp-for="Contado" class="form-label"></label>
+        <input asp-for="Contado" class="form-control" type="number" step="1" min="0" required />
+        <div class="form-text">Lo que hay realmente, aunque sea 0. El sistema calcula la diferencia.</div>
+        <span asp-validation-for="Contado" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Motivo" class="form-label"></label>
+        <select asp-for="Motivo" class="form-select" required>
+            <option value="">Elegí un motivo</option>
+            @foreach (var motivo in MotivosAjusteStock.Todos)
+            {
+                <option value="@motivo">@motivo</option>
+            }
+        </select>
+        <span asp-validation-for="Motivo" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3" id="grupoMotivoOtro">
+        <label asp-for="MotivoOtro" class="form-label"></label>
+        <input asp-for="MotivoOtro" class="form-control" maxlength="@MotivosAjusteStock.LargoMaximoOtro" required />
+        <span asp-validation-for="MotivoOtro" class="text-danger"></span>
+    </div>
+
+    <div class="alert alert-info" id="resumen" aria-live="polite">
+        <div><strong>Stock resultante:</strong> <span id="stockResultante">-</span></div>
+        <div><strong>Diferencia:</strong> <span id="diferencia">-</span></div>
+        <div id="avisoNegativo" class="d-none">El stock no puede quedar negativo.</div>
+    </div>
+
+    <button type="submit" class="btn btn-primary" id="btnConfirmar">Confirmar ajuste</button>
+    <a asp-action="Index" class="btn btn-secondary">Cancelar</a>
+</form>
+
+@section Scripts {
+    <script>
+        const stockActual = Number(document.getElementById("StockActual").value);
+        const modoSumarORestar = document.getElementById("modoSumarORestar");
+        const modoInventario = document.getElementById("modoInventario");
+        const cantidad = document.getElementById("Cantidad");
+        const contado = document.getElementById("Contado");
+        const motivo = document.getElementById("Motivo");
+        const motivoOtro = document.getElementById("MotivoOtro");
+        const resumen = document.getElementById("resumen");
+        const btnConfirmar = document.getElementById("btnConfirmar");
+
+        // True mientras el motivo sea el que puso esta pantalla y no uno elegido por el usuario.
+        // Si el servidor devuelve el formulario con Inventario en los dos, también cuenta como automático
+        let motivoAutomatico = modoInventario.checked && motivo.value === "@MotivosAjusteStock.Inventario";
+
+        // True desde que se envía el formulario: un segundo envío repetiría el ajuste
+        let enviado = false;
+
+        // Lo oculto se deshabilita para que no se envíe ni trabe la validación del navegador
+        function mostrarGrupo(idGrupo, campo, visible) {
+            document.getElementById(idGrupo).classList.toggle("d-none", !visible);
+            campo.disabled = !visible;
+        }
+
+        function calcularResultado() {
+            const campo = modoInventario.checked ? contado : modoSumarORestar.checked ? cantidad : null;
+            if (!campo || campo.value === "" || !Number.isInteger(Number(campo.value))) {
+                return null;
+            }
+            const valor = Number(campo.value);
+            return modoInventario.checked ? valor : stockActual + valor;
+        }
+
+        function actualizar() {
+            mostrarGrupo("grupoCantidad", cantidad, modoSumarORestar.checked);
+            mostrarGrupo("grupoContado", contado, modoInventario.checked);
+            mostrarGrupo("grupoMotivoOtro", motivoOtro, motivo.value === "@MotivosAjusteStock.Otro");
+
+            const resultado = calcularResultado();
+            const negativo = resultado !== null && resultado < 0;
+            const diferencia = resultado === null ? null : resultado - stockActual;
+
+            document.getElementById("stockResultante").textContent = resultado === null ? "-" : resultado;
+            document.getElementById("diferencia").textContent =
+                diferencia === null ? "-" : diferencia > 0 ? `+${diferencia}` : diferencia;
+            document.getElementById("avisoNegativo").classList.toggle("d-none", !negativo);
+            resumen.classList.toggle("alert-danger", negativo);
+            resumen.classList.toggle("alert-info", !negativo);
+            btnConfirmar.disabled = enviado || negativo;
+        }
+
+        modoInventario.addEventListener("change", function () {
+            // No pisa un motivo ya elegido
+            if (motivo.value === "") {
+                motivo.value = "@MotivosAjusteStock.Inventario";
+                motivoAutomatico = true;
+            }
+            actualizar();
+        });
+
+        modoSumarORestar.addEventListener("change", function () {
+            if (motivoAutomatico) {
+                motivo.value = "";
+                motivoAutomatico = false;
+            }
+            actualizar();
+        });
+
+        motivo.addEventListener("change", function () {
+            motivoAutomatico = false;
+            actualizar();
+        });
+
+        cantidad.addEventListener("input", actualizar);
+        contado.addEventListener("input", actualizar);
+
+        document.getElementById("ajusteForm").addEventListener("submit", function (e) {
+            if (enviado) {
+                e.preventDefault();
+                return;
+            }
+            enviado = true;
+            btnConfirmar.disabled = true;
+        });
+
+        // Al volver con Atrás el navegador puede restaurar la página ya enviada y con el stock viejo.
+        // Se pide de nuevo por GET: reload() podría repetir el POST si la página vino de un error de validación
+        window.addEventListener("pageshow", function (e) {
+            if (e.persisted) {
+                window.location.replace("@Url.Action("AjustarStock", new { id = Model.Id_Producto })");
+            }
+        });
+
+        actualizar();
+    </script>
+}

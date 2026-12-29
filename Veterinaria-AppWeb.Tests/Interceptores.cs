@@ -114,6 +114,34 @@ namespace Veterinaria_AppWeb.Tests
         }
     }
 
+    // Cambia el stock una sola vez, justo antes de abrir la primera transacción: como otra
+    // operación ya confirmada, que no se deshace aunque quien guarda revierta lo suyo.
+    public sealed class CambioDeStockAntesDeLaTransaccion : DbTransactionInterceptor
+    {
+        private readonly int _idProducto;
+        private readonly int _stockNuevo;
+
+        public CambioDeStockAntesDeLaTransaccion(int idProducto, int stockNuevo)
+        {
+            _idProducto = idProducto;
+            _stockNuevo = stockNuevo;
+        }
+
+        public bool SeEjecuto { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData,
+            InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (!SeEjecuto)
+            {
+                SeEjecuto = true;
+                StockPorSql.Cambiar(connection, null, _idProducto, _stockNuevo);
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
     // Lee y cambia el stock sin pasar por EF, con la conexión y la transacción en curso
     public static class StockPorSql
     {

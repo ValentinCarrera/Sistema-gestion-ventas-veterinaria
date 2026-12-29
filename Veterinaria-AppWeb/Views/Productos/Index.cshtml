@@ -95,8 +95,8 @@
                         if (User.IsInRole(Roles.Administrador))
                         {
                             <a class="btn btn-sm btn-danger" asp-action="Delete" asp-route-id="@p.Id_Producto">Desactivar</a>
+                            <a class="btn btn-sm btn-success" asp-action="AjustarStock" asp-route-id="@p.Id_Producto">Ajustar stock</a>
                         }
-                        <a class="btn btn-sm btn-success" asp-action="Reponer" asp-route-id="@p.Id_Producto">Reponer Stock</a>
                     }
                     else if (User.IsInRole(Roles.Administrador))
                     {
