@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Veterinaria_AppWeb;
 using Veterinaria_AppWeb.Data;
+using Veterinaria_AppWeb.Inventario;
 using Veterinaria_AppWeb.Models;
 using Veterinaria_AppWeb.Seguridad;
 
@@ -22,6 +23,10 @@ builder.Services.AddControllersWithViews(options =>
 });
 builder.Services.AddDbContext<VeterinariaContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("VeterinariaConnection")));
+
+// StockService registra en cada movimiento el usuario de la petición actual.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<StockService>();
 
 builder.Services.AddIdentity<Usuario, IdentityRole>(options =>
     {

@@ -33,7 +33,7 @@ Si `git` no está en el PATH, Visual Studio 2022 incluye uno en `Common7\IDE\Com
 
 ## Arquitectura
 
-No hay capa de servicios ni repositorios: los controladores usan `VeterinariaContext` directamente y contienen las reglas de negocio.
+No hay repositorios ni una capa de servicios general: los controladores usan `VeterinariaContext` directamente y contienen las reglas de negocio. La excepción es `StockService` (`Inventario/`), para los cambios de stock.
 
 - Los formularios usan ViewModels, con mapeo manual hacia las entidades. Algunas vistas de lectura (Ventas, Turnos) reciben la entidad directamente. Al agregar un campo a una entidad hay que revisar cada mapeo del controlador.
 - Los formularios de Create y Edit comparten un parcial sin guion bajo inicial (`ProductoForm`, `ServicioForm`, `TurnoForm`).
@@ -56,6 +56,7 @@ ASP.NET Core Identity con vistas propias (no se usa Identity UI). `VeterinariaCo
 
 - **Baja lógica de productos y servicios:** la acción Delete pone `Activo = false`; `Reactivar` lo revierte. Los combos de ventas y turnos deben filtrar por `Activo`, y el POST lo vuelve a validar. Al editar un turno se conserva su servicio aunque esté inactivo. No borrar servicios físicamente: la FK de `Turno` borra en cascada. Los turnos y ventas sí se borran físicamente.
 - **Stock y ventas:** `VentasController.Create` suma las cantidades por producto, valida y descuenta con un `ExecuteUpdateAsync` condicionado al stock, dentro de una transacción. Eliminar una venta repone el stock. Cualquier cambio en ventas debe mantener ambas partes consistentes.
+- **Movimientos de stock:** `StockService` (`RegistrarEntradaAsync` / `RegistrarSalidaAsync`) cambia `Producto.Stock` y guarda el `MovimientoStock` como una sola operación, sin dejar nunca stock negativo. Usa la transacción abierta por quien lo llama, sin confirmarla ni revertirla, o abre la suya. Si no se puede (sin stock, producto inexistente o inactivo en una venta) devuelve `Exitoso = false` y no cambia nada. Llama a `SaveChanges`, así que también guarda lo pendiente en el contexto. Los controladores todavía no lo usan: siguen modificando `Producto.Stock` directamente.
 - **Detalle de venta:** cada renglón es un producto o un servicio; las dos FK son opcionales y la exclusión solo se aplica en el JavaScript de `Views/Ventas/Create.cshtml`. El precio unitario se ingresa a mano, y el total se calcula en el servidor.
 - **Renglones dinámicos:** `Views/Ventas/Create.cshtml` clona una plantilla con `Detalles[__index__]` y reindexa los `name` e `id` al agregar o quitar, para que funcione el model binding. Al cambiar `DetalleVentaForm.cshtml` hay que conservar las clases que usa ese script (`detalle-venta`, `producto-select`, `servicio-select`, `btn-remove-item`).
 - **Formas de pago:** son strings literales ("Efectivo", "Débito", "Crédito", "Transferencia") repetidos en `VentasController`, `ReportesController` y los ViewModels de reportes. Agregar una requiere actualizar todos.
