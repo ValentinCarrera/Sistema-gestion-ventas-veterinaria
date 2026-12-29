@@ -192,12 +192,12 @@ namespace Veterinaria_AppWeb.Tests
         }
 
         [Fact]
-        public async Task Venta_FallaElGuardadoDespuesDeDescontar_RevierteElStockYNoGuardaNada()
+        public async Task Venta_FallaElGuardadoDeLaVenta_NoCambiaElStockYNoGuardaNada()
         {
             var alimento = CrearProducto("Alimento", stock: 10);
             var falla = new FallaAlGuardar();
             var contexto = _base.CrearContexto(falla);
-            var controlador = new VentasController(contexto);
+            var controlador = Controladores.Ventas(contexto);
 
             await Assert.ThrowsAsync<FalloDeGuardadoSimuladoException>(() => controlador.Create(new VentaViewModel
             {
@@ -245,7 +245,7 @@ namespace Veterinaria_AppWeb.Tests
             }
             using var cultura = new CulturaDePrueba();
 
-            var vista = Assert.IsType<ViewResult>(new VentasController(_base.CrearContexto()).Create());
+            var vista = Assert.IsType<ViewResult>(Controladores.Ventas(_base.CrearContexto()).Create());
 
             var formulario = Assert.IsType<VentaViewModel>(vista.Model);
             var esperados = new[]
@@ -325,6 +325,171 @@ namespace Veterinaria_AppWeb.Tests
             AssertNoSeGuardoNada();
         }
 
+        // ---------- Movimientos de stock ----------
+
+        [Fact]
+        public async Task Venta_RegistraUnMovimientoVentaPorProductoConReferenciaALaVenta()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var collar = CrearProducto("Collar", stock: 5);
+            var consulta = CrearServicio("Consulta");
+
+            await Vender("Efectivo",
+                RenglonProducto(alimento, 3, 100m),
+                RenglonProducto(collar, 5, 50m),
+                RenglonServicio(consulta, 1, 500m));
+
+            var idVenta = Assert.Single(VentasGuardadas()).Id_venta;
+            Assert.Collection(Movimientos(),
+                m => AssertMovimiento(m, alimento, TipoMovimientoStock.Venta, -3, 7, idVenta),
+                m => AssertMovimiento(m, collar, TipoMovimientoStock.Venta, -5, 0, idVenta));
+        }
+
+        [Fact]
+        public async Task Venta_MismoProductoEnDosRenglones_RegistraUnSoloMovimientoConLaSuma()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+
+            await Vender("Efectivo",
+                RenglonProducto(alimento, 3, 100m),
+                RenglonProducto(alimento, 4, 90m));
+
+            var idVenta = Assert.Single(VentasGuardadas()).Id_venta;
+            AssertMovimiento(Assert.Single(Movimientos()), alimento, TipoMovimientoStock.Venta, -7, 3, idVenta);
+        }
+
+        [Fact]
+        public async Task Venta_SoloDeServicios_NoRegistraMovimientos()
+        {
+            var consulta = CrearServicio("Consulta");
+
+            var (_, resultado) = await Vender("Efectivo", RenglonServicio(consulta, 1, 500m));
+
+            AssertRedirigeAIndex(resultado);
+            Assert.Empty(Movimientos());
+        }
+
+        [Fact]
+        public async Task Venta_StockCambiaDespuesDeValidar_NoQuedanMovimientosYMuestraElMensaje()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var collar = CrearProducto("Collar", stock: 5);
+            var otraVenta = new CambioDeStockAntesDeLaTransaccion(collar, stockNuevo: 1);
+
+            var (controlador, resultado) = await Vender("Efectivo", new IInterceptor[] { otraVenta },
+                RenglonProducto(alimento, 3, 100m),
+                RenglonProducto(collar, 2, 50m));
+
+            Assert.True(otraVenta.SeEjecuto, "No se llegó a simular la venta simultánea.");
+            AssertVuelveAlFormularioConError(controlador, resultado,
+                "El stock cambió mientras se registraba la venta. Revise las cantidades e intente de nuevo.");
+            AssertNoSeGuardoNada();
+            Assert.Empty(Movimientos());
+        }
+
+        [Fact]
+        public async Task Venta_FallaElGuardadoDelMovimientoConElStockYaDescontado_NoQuedaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var stockAlFallar = -1;
+            var falla = new FallaAlGuardarCuando(
+                FallaAlGuardarCuando.SeAgregaUnMovimiento,
+                c => stockAlFallar = StockPorSql.Leer(c, alimento));
+            var contexto = _base.CrearContexto(falla);
+
+            await Assert.ThrowsAsync<FalloSimuladoAlGuardarException>(() =>
+                Controladores.Ventas(contexto).Create(new VentaViewModel
+                {
+                    FormaDePago = "Efectivo",
+                    Detalles = new List<DetalleVentaViewModel> { RenglonProducto(alimento, 3, 100m) }
+                }));
+            // Como al terminar la petición
+            await contexto.DisposeAsync();
+
+            Assert.True(falla.SeEjecuto, "No se llegó a simular la falla al guardar el movimiento.");
+            Assert.Equal(7, stockAlFallar);
+            Assert.Equal(10, StockDe(alimento));
+            AssertNoSeGuardoNada();
+            Assert.Empty(Movimientos());
+        }
+
+        [Fact]
+        public async Task EliminarVenta_RegistraLaAnulacionPorProductoYConservaLosMovimientosDeVenta()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var collar = CrearProducto("Collar", stock: 5);
+            await Vender("Efectivo",
+                RenglonProducto(alimento, 3, 100m),
+                RenglonProducto(alimento, 4, 90m),
+                RenglonProducto(collar, 2, 50m));
+            var idVenta = Assert.Single(VentasGuardadas()).Id_venta;
+            Desactivar(collar);
+
+            AssertRedirigeAIndex(await Eliminar(idVenta));
+
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Equal(5, StockDe(collar));
+            Assert.Collection(Movimientos(),
+                m => AssertMovimiento(m, alimento, TipoMovimientoStock.Venta, -7, 3, idVenta),
+                m => AssertMovimiento(m, collar, TipoMovimientoStock.Venta, -2, 3, idVenta),
+                m => AssertMovimiento(m, alimento, TipoMovimientoStock.AnulacionVenta, 7, 10, idVenta),
+                m => AssertMovimiento(m, collar, TipoMovimientoStock.AnulacionVenta, 2, 5, idVenta));
+        }
+
+        [Fact]
+        public async Task EliminarVenta_FallaLaReposicionDelSegundoProducto_NoCambiaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var collar = CrearProducto("Collar", stock: 5);
+            var stockDelPrimero = -1;
+            var falla = new FallaAlGuardarCuando(
+                c => c.ChangeTracker.Entries<MovimientoStock>()
+                    .Any(e => e.State == EntityState.Added && e.Entity.Id_Producto == collar),
+                c => stockDelPrimero = StockPorSql.Leer(c, alimento));
+
+            await EliminarFallandoYComprobarQueNoCambiaNada(alimento, collar, falla);
+
+            Assert.Equal(10, stockDelPrimero); // el primero ya estaba repuesto
+        }
+
+        [Fact]
+        public async Task EliminarVenta_FallaElBorradoDespuesDeReponer_NoCambiaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var collar = CrearProducto("Collar", stock: 5);
+            var repuestos = (Alimento: -1, Collar: -1);
+            var falla = new FallaAlGuardarCuando(
+                c => c.ChangeTracker.Entries<Venta>().Any(e => e.State == EntityState.Deleted),
+                c => repuestos = (StockPorSql.Leer(c, alimento), StockPorSql.Leer(c, collar)));
+
+            await EliminarFallandoYComprobarQueNoCambiaNada(alimento, collar, falla);
+
+            Assert.Equal((10, 5), repuestos);
+        }
+
+        private async Task EliminarFallandoYComprobarQueNoCambiaNada(
+            int alimento, int collar, FallaAlGuardarCuando falla)
+        {
+            await Vender("Efectivo",
+                RenglonProducto(alimento, 3, 100m),
+                RenglonProducto(collar, 2, 50m));
+            var idVenta = Assert.Single(VentasGuardadas()).Id_venta;
+            var contexto = _base.CrearContexto(falla);
+
+            await Assert.ThrowsAsync<FalloSimuladoAlGuardarException>(() =>
+                Controladores.Ventas(contexto).DeleteConfirmed(idVenta));
+            await contexto.DisposeAsync();
+
+            Assert.True(falla.SeEjecuto, "No se llegó a simular la falla.");
+            Assert.Equal(idVenta, Assert.Single(VentasGuardadas()).Id_venta);
+            Assert.Equal(2, DetallesGuardados().Count);
+            Assert.Equal(7, StockDe(alimento));
+            Assert.Equal(3, StockDe(collar));
+            Assert.Collection(Movimientos(),
+                m => AssertMovimiento(m, alimento, TipoMovimientoStock.Venta, -3, 7, idVenta),
+                m => AssertMovimiento(m, collar, TipoMovimientoStock.Venta, -2, 3, idVenta));
+        }
+
         // ---------- Preparación ----------
 
         private int CrearProducto(string nombre, int stock, bool activo = true)
@@ -374,7 +539,7 @@ namespace Veterinaria_AppWeb.Tests
         private async Task<(VentasController, IActionResult)> Vender(
             string formaDePago, IInterceptor[] interceptores, params DetalleVentaViewModel[] renglones)
         {
-            var controlador = new VentasController(_base.CrearContexto(interceptores));
+            var controlador = Controladores.Ventas(_base.CrearContexto(interceptores));
             var resultado = await controlador.Create(new VentaViewModel
             {
                 FormaDePago = formaDePago,
@@ -384,7 +549,7 @@ namespace Veterinaria_AppWeb.Tests
         }
 
         private Task<IActionResult> Eliminar(int idVenta) =>
-            new VentasController(_base.CrearContexto()).DeleteConfirmed(idVenta);
+            Controladores.Ventas(_base.CrearContexto()).DeleteConfirmed(idVenta);
 
         // ---------- Verificación ----------
 
@@ -410,6 +575,23 @@ namespace Veterinaria_AppWeb.Tests
         {
             using var contexto = _base.CrearContexto();
             return contexto.DetallesVenta.ToList();
+        }
+
+        private List<MovimientoStock> Movimientos()
+        {
+            using var contexto = _base.CrearContexto();
+            return contexto.MovimientosStock.OrderBy(m => m.Id_MovimientoStock).ToList();
+        }
+
+        private static void AssertMovimiento(MovimientoStock movimiento, int idProducto,
+            TipoMovimientoStock tipo, int cantidad, int stockResultante, int idVenta)
+        {
+            Assert.Equal(idProducto, movimiento.Id_Producto);
+            Assert.Equal(tipo, movimiento.Tipo);
+            Assert.Equal(cantidad, movimiento.Cantidad);
+            Assert.Equal(stockResultante, movimiento.StockResultante);
+            Assert.Equal("Venta", movimiento.ReferenciaTipo);
+            Assert.Equal(idVenta, movimiento.ReferenciaId);
         }
 
         private void AssertNoSeGuardoNada()
@@ -438,7 +620,7 @@ namespace Veterinaria_AppWeb.Tests
         {
         }
 
-        // Hace fallar el guardado de la venta, cuando el stock ya se descontó
+        // Hace fallar el primer guardado: el de la venta, antes del descuento
         private sealed class FallaAlGuardar : SaveChangesInterceptor
         {
             public bool SeEjecuto { get; private set; }

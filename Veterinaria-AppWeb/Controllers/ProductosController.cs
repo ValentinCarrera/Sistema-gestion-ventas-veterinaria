@@ -3,6 +3,7 @@ using Veterinaria_AppWeb.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Veterinaria_AppWeb.Data;
+using Veterinaria_AppWeb.Inventario;
 using Veterinaria_AppWeb.Models;
 using Veterinaria_AppWeb.ViewModels;
 using System.Linq;
@@ -12,11 +13,15 @@ namespace Veterinaria_AppWeb.Controllers
 {
     public class ProductosController : Controller
     {
-        private readonly VeterinariaContext _context;
+        private const string MotivoReposicion = "Reposición manual";
 
-        public ProductosController(VeterinariaContext context)
+        private readonly VeterinariaContext _context;
+        private readonly StockService _stockService;
+
+        public ProductosController(VeterinariaContext context, StockService stockService)
         {
             _context = context;
+            _stockService = stockService;
         }
 
         // GET: Producto
@@ -109,12 +114,15 @@ namespace Veterinaria_AppWeb.Controllers
 
             try
             {
+                // Si algo falla, al salir del try se revierten el producto y su movimiento
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+
                 var producto = new Producto
                 {
                     Codigo = codigo,
                     Nombre = viewModel.Nombre!, // [Required]: ya validado por ModelState
                     Categoria = viewModel.Categoria!,
-                    Stock = viewModel.Stock,
+                    Stock = 0, // el stock inicial lo carga StockService
                     StockMinimo = viewModel.StockMinimo,
                     CostoNeto = viewModel.CostoNeto,
                     AlicuotaIVA = viewModel.AlicuotaIVA,
@@ -123,6 +131,18 @@ namespace Veterinaria_AppWeb.Controllers
 
                 _context.Productos.Add(producto);
                 await _context.SaveChangesAsync();
+
+                if (viewModel.Stock > 0)
+                {
+                    var resultado = await _stockService.RegistrarEntradaAsync(
+                        producto.Id_Producto, viewModel.Stock, TipoMovimientoStock.Inicial, "Stock inicial");
+                    if (!resultado.Exitoso)
+                    {
+                        throw new InvalidOperationException("No se pudo registrar el stock inicial.");
+                    }
+                }
+
+                await transaccion.CommitAsync();
 
                 return RedirectToAction(nameof(Index));
             }
@@ -175,6 +195,20 @@ namespace Veterinaria_AppWeb.Controllers
                 return NotFound();
             }
 
+            // El stock no se edita acá: se ignora lo recibido, aunque sea inválido,
+            // y si se vuelve a mostrar el formulario se ve el de la base
+            var stockEnBase = await _context.Productos
+                                            .Where(p => p.Id_Producto == id)
+                                            .Select(p => (int?)p.Stock)
+                                            .FirstOrDefaultAsync();
+            if (stockEnBase == null)
+            {
+                return NotFound();
+            }
+
+            ModelState.Remove(nameof(ProductoViewModel.Stock));
+            viewModel.Stock = stockEnBase.Value;
+
             if (!ModelState.IsValid)
                 return View(viewModel);
 
@@ -210,13 +244,12 @@ namespace Veterinaria_AppWeb.Controllers
                 producto.Codigo = codigo;
                 producto.Nombre = viewModel.Nombre!;
                 producto.Categoria = viewModel.Categoria!;
-                producto.Stock = viewModel.Stock;
                 producto.StockMinimo = viewModel.StockMinimo;
                 producto.CostoNeto = viewModel.CostoNeto;
                 producto.AlicuotaIVA = viewModel.AlicuotaIVA;
                 producto.Precio = viewModel.Precio;
 
-                _context.Productos.Update(producto);
+                // Sin Productos.Update(): marcaría todas las columnas y podría pisar el stock
                 await _context.SaveChangesAsync();
 
                 return RedirectToAction(nameof(Index));
@@ -302,7 +335,6 @@ namespace Veterinaria_AppWeb.Controllers
             // 🔒 En lugar de eliminar, lo desactivamos
             producto.Activo = false;
 
-            _context.Productos.Update(producto);
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "✅ Producto desactivado correctamente.";
@@ -386,19 +418,16 @@ namespace Veterinaria_AppWeb.Controllers
             var producto = await _context.Productos.FindAsync(vm.Id_Producto);
             if (producto == null) return NotFound();
 
-            if (vm.Sumar)
-            {
-                producto.Stock += vm.Cantidad;
-            }
-            else
-            {
-                // Reemplaza el stock por la cantidad indicada
-                producto.Stock = vm.Cantidad;
-            }
+            // Suma la cantidad o reemplaza el stock por ella
+            var resultado = vm.Sumar
+                ? await _stockService.RegistrarEntradaAsync(
+                    producto.Id_Producto, vm.Cantidad, TipoMovimientoStock.Ajuste, MotivoReposicion)
+                : await _stockService.FijarStockAsync(
+                    producto.Id_Producto, vm.Cantidad, MotivoReposicion);
 
-            await _context.SaveChangesAsync();
+            if (!resultado.Exitoso) return NotFound();
 
-            TempData["SuccessMessage"] = $"✅ Se actualizó el stock de {producto.Nombre}. Stock actual: {producto.Stock}";
+            TempData["SuccessMessage"] = $"✅ Se actualizó el stock de {producto.Nombre}. Stock actual: {resultado.StockResultante}";
             return RedirectToAction(nameof(Index));
         }
 

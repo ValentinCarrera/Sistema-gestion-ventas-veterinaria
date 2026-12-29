@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -515,6 +516,316 @@ namespace Veterinaria_AppWeb.Tests
             Assert.Null(movimiento.ReferenciaId);
         }
 
+        // ---------- Motivo ----------
+
+        [Theory]
+        [InlineData("entrada")]
+        [InlineData("salida")]
+        [InlineData("fijar")]
+        public async Task Motivo_De200Caracteres_SeAceptaYSeGuardaCompleto(string operacion)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var motivo = new string('a', 200);
+
+            var resultado = await Operar(Servicio(), operacion, alimento, motivo);
+
+            Assert.True(resultado.Exitoso);
+            Assert.Equal(motivo, Assert.Single(Movimientos()).Motivo);
+        }
+
+        [Theory]
+        [InlineData("entrada")]
+        [InlineData("salida")]
+        [InlineData("fijar")]
+        public async Task Motivo_De201Caracteres_LanzaArgumentExceptionYNoModificaNada(string operacion)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var servicio = Servicio();
+
+            await Assert.ThrowsAsync<ArgumentException>(
+                () => Operar(servicio, operacion, alimento, new string('a', 201)));
+
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Empty(Movimientos());
+        }
+
+        // ---------- Tipos según el sentido ----------
+
+        [Theory]
+        [InlineData(true, TipoMovimientoStock.Inicial, 11)]
+        [InlineData(true, TipoMovimientoStock.Compra, 11)]
+        [InlineData(true, TipoMovimientoStock.AnulacionVenta, 11)]
+        [InlineData(true, TipoMovimientoStock.Ajuste, 11)]
+        [InlineData(false, TipoMovimientoStock.Venta, 9)]
+        [InlineData(false, TipoMovimientoStock.AnulacionCompra, 9)]
+        [InlineData(false, TipoMovimientoStock.Ajuste, 9)]
+        public async Task Tipo_QueCorrespondeAlSentido_SeAcepta(
+            bool esEntrada, TipoMovimientoStock tipo, int esperado)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+
+            var resultado = esEntrada
+                ? await Servicio().RegistrarEntradaAsync(alimento, 1, tipo)
+                : await Servicio().RegistrarSalidaAsync(alimento, 1, tipo);
+
+            AssertCorrecto(resultado, esperado);
+            Assert.Equal(tipo, Assert.Single(Movimientos()).Tipo);
+        }
+
+        [Theory]
+        [InlineData(true, TipoMovimientoStock.Venta)]
+        [InlineData(true, TipoMovimientoStock.AnulacionCompra)]
+        [InlineData(true, (TipoMovimientoStock)99)]
+        [InlineData(false, TipoMovimientoStock.Inicial)]
+        [InlineData(false, TipoMovimientoStock.Compra)]
+        [InlineData(false, TipoMovimientoStock.AnulacionVenta)]
+        [InlineData(false, (TipoMovimientoStock)99)]
+        public async Task Tipo_QueContradiceElSentidoODesconocido_LanzaArgumentExceptionYNoModificaNada(
+            bool esEntrada, TipoMovimientoStock tipo)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var servicio = Servicio();
+
+            await Assert.ThrowsAsync<ArgumentException>(() => esEntrada
+                ? servicio.RegistrarEntradaAsync(alimento, 1, tipo)
+                : servicio.RegistrarSalidaAsync(alimento, 1, tipo));
+
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Empty(Movimientos());
+        }
+
+        // ---------- Fecha ----------
+
+        [Theory]
+        [InlineData("entrada")]
+        [InlineData("salida")]
+        [InlineData("fijar")]
+        public async Task Fecha_DelMovimiento_EsPosteriorALaActualizacionDelStock(string operacion)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var demora = new DemoraDespuesDeActualizarProductos();
+
+            await Operar(Servicio(_base.CrearContexto(demora)), operacion, alimento, null);
+
+            Assert.NotNull(demora.Termino);
+            Assert.True(Assert.Single(Movimientos()).Fecha >= demora.Termino,
+                "El movimiento se fechó antes de actualizar el stock.");
+        }
+
+        // ---------- El stock cambia justo antes del UPDATE ----------
+
+        // Falla si el stock nuevo se calcula sobre un valor leído antes, aunque sea en la misma operación
+        [Theory]
+        [InlineData(true, 23)]
+        [InlineData(false, 17)]
+        public async Task StockCambiadoJustoAntesDelUpdate_LaOperacionParteDelValorCambiado(
+            bool esEntrada, int esperado)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var cambio = new CambioDeStockAntesDelUpdate(alimento, 20);
+            var servicio = Servicio(_base.CrearContexto(cambio));
+
+            var resultado = esEntrada
+                ? await servicio.RegistrarEntradaAsync(alimento, 3, TipoMovimientoStock.Compra)
+                : await servicio.RegistrarSalidaAsync(alimento, 3, TipoMovimientoStock.Venta);
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            AssertCorrecto(resultado, esperado);
+            Assert.Equal(esperado, StockDe(alimento));
+            Assert.Equal(esperado, Assert.Single(Movimientos()).StockResultante);
+        }
+
+        // La transacción es externa para que el cambio simulado sobreviva al fallo de la salida
+        [Fact]
+        public async Task StockCambiadoJustoAntesDelUpdate_SalidaQueYaNoAlcanza_FallaYNoModificaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var cambio = new CambioDeStockAntesDelUpdate(alimento, 2);
+            var contexto = _base.CrearContexto(cambio);
+
+            await using (var transaccion = await contexto.Database.BeginTransactionAsync())
+            {
+                var resultado = await Servicio(contexto)
+                    .RegistrarSalidaAsync(alimento, 3, TipoMovimientoStock.Venta);
+                AssertFallido(resultado);
+                await transaccion.CommitAsync();
+            }
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            Assert.Equal(2, StockDe(alimento));
+            Assert.Empty(Movimientos());
+        }
+
+        // ---------- Fijar el stock ----------
+
+        [Theory]
+        [InlineData(15, 5)]
+        [InlineData(4, -6)]
+        [InlineData(0, -10)]
+        public async Task Fijar_OtroValor_DejaEseStockYRegistraUnAjusteConLaDiferencia(
+            int stockNuevo, int diferencia)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+
+            var resultado = await Servicio().FijarStockAsync(alimento, stockNuevo, "Recuento", "Recuento", 7);
+
+            AssertCorrecto(resultado, stockNuevo);
+            Assert.Equal(stockNuevo, StockDe(alimento));
+            var movimiento = Assert.Single(Movimientos());
+            Assert.Equal(alimento, movimiento.Id_Producto);
+            Assert.Equal(TipoMovimientoStock.Ajuste, movimiento.Tipo);
+            Assert.Equal(diferencia, movimiento.Cantidad);
+            Assert.Equal(stockNuevo, movimiento.StockResultante);
+            Assert.Equal("Recuento", movimiento.Motivo);
+            Assert.Equal("Recuento", movimiento.ReferenciaTipo);
+            Assert.Equal(7, movimiento.ReferenciaId);
+        }
+
+        [Fact]
+        public async Task Fijar_ElMismoValor_EsExitosoSinMovimientoYSincronizaElProductoRastreado()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var contexto = _base.CrearContexto();
+            var producto = contexto.Productos.Single(p => p.Id_Producto == alimento);
+            CambiarStock(alimento, 7);
+
+            var resultado = await Servicio(contexto).FijarStockAsync(alimento, 7);
+
+            AssertCorrecto(resultado, 7);
+            Assert.Equal(7, producto.Stock);
+            Assert.Empty(Movimientos());
+
+            producto.Nombre = "Alimento premium";
+            await contexto.SaveChangesAsync();
+            Assert.Equal(7, StockDe(alimento));
+        }
+
+        [Fact]
+        public async Task Fijar_ConElProductoRastreadoViejo_CalculaLaDiferenciaConElDeLaBase()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var contexto = _base.CrearContexto();
+            var producto = contexto.Productos.Single(p => p.Id_Producto == alimento);
+            CambiarStock(alimento, 7);
+
+            var resultado = await Servicio(contexto).FijarStockAsync(alimento, 10);
+
+            AssertCorrecto(resultado, 10);
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Equal(10, producto.Stock);
+            Assert.Equal(3, Assert.Single(Movimientos()).Cantidad);
+        }
+
+        [Fact]
+        public async Task Fijar_Negativo_LanzaArgumentOutOfRangeYNoModificaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var servicio = Servicio();
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => servicio.FijarStockAsync(alimento, -1));
+
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Empty(Movimientos());
+        }
+
+        [Fact]
+        public async Task Fijar_ProductoInexistente_FallaYNoModificaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+
+            var resultado = await Servicio().FijarStockAsync(9999, 5);
+
+            AssertFallido(resultado);
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Empty(Movimientos());
+        }
+
+        [Fact]
+        public async Task Fijar_ProductoInactivo_Funciona()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10, activo: false);
+
+            var resultado = await Servicio().FijarStockAsync(alimento, 3);
+
+            AssertCorrecto(resultado, 3);
+            Assert.Equal(3, StockDe(alimento));
+            Assert.Equal(-7, Assert.Single(Movimientos()).Cantidad);
+        }
+
+        [Fact]
+        public async Task Fijar_StockCambiadoJustoAntesDelPrimerUpdate_DejaElValorYLaDiferenciaCorrecta()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var cambio = new CambioDeStockAntesDelUpdate(alimento, 20);
+
+            var resultado = await Servicio(_base.CrearContexto(cambio)).FijarStockAsync(alimento, 15);
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            AssertCorrecto(resultado, 15);
+            Assert.Equal(15, StockDe(alimento));
+            var movimiento = Assert.Single(Movimientos());
+            Assert.Equal(-5, movimiento.Cantidad);
+            Assert.Equal(15, movimiento.StockResultante);
+        }
+
+        [Theory]
+        [InlineData(false, 10, 0)]
+        [InlineData(true, 4, 1)]
+        public async Task Fijar_EnTransaccionExterna_RespetaElRollbackOElCommit(
+            bool confirmar, int stockFinal, int movimientos)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var contexto = _base.CrearContexto();
+
+            await using (var transaccion = await contexto.Database.BeginTransactionAsync())
+            {
+                AssertCorrecto(await Servicio(contexto).FijarStockAsync(alimento, 4), 4);
+                Assert.Same(transaccion, contexto.Database.CurrentTransaction);
+                if (confirmar)
+                {
+                    await transaccion.CommitAsync();
+                }
+                else
+                {
+                    await transaccion.RollbackAsync();
+                }
+            }
+
+            Assert.Equal(stockFinal, StockDe(alimento));
+            Assert.Equal(movimientos, Movimientos().Count);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task Fijar_FallaAlGuardarElMovimiento_NoModificaNada(
+            bool despuesDeInsertar, bool conTransaccionExterna)
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var falla = new FallaAlGuardar(despuesDeInsertar) { Activa = true };
+            var contexto = _base.CrearContexto(falla);
+            var transaccion = conTransaccionExterna
+                ? await contexto.Database.BeginTransactionAsync()
+                : null;
+
+            await Assert.ThrowsAsync<FalloSimuladoException>(() =>
+                Servicio(contexto).FijarStockAsync(alimento, 4));
+
+            falla.Activa = false;
+            if (transaccion != null)
+            {
+                // Aunque quien llama capture el error y confirme
+                await transaccion.CommitAsync();
+                await transaccion.DisposeAsync();
+            }
+            await contexto.SaveChangesAsync();
+
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Empty(Movimientos());
+        }
+
         // ---------- Registro en la app ----------
 
         [Fact]
@@ -531,6 +842,15 @@ namespace Veterinaria_AppWeb.Tests
         }
 
         // ---------- Preparación ----------
+
+        // Entrada o salida de 1, o fijar en 5
+        private static Task<ResultadoStock> Operar(
+            StockService servicio, string operacion, int idProducto, string? motivo) => operacion switch
+        {
+            "entrada" => servicio.RegistrarEntradaAsync(idProducto, 1, TipoMovimientoStock.Compra, motivo),
+            "salida" => servicio.RegistrarSalidaAsync(idProducto, 1, TipoMovimientoStock.Venta, motivo),
+            _ => servicio.FijarStockAsync(idProducto, 5, motivo)
+        };
 
         private int CrearProducto(string nombre, int stock, bool activo = true)
         {
@@ -602,6 +922,27 @@ namespace Veterinaria_AppWeb.Tests
             }
 
             public HttpContext? HttpContext { get; set; }
+        }
+
+        // Anota cuándo terminó el último UPDATE de Productos. La demora separa ese momento
+        // de cualquier fecha tomada antes.
+        private sealed class DemoraDespuesDeActualizarProductos : DbCommandInterceptor
+        {
+            public DateTime? Termino { get; private set; }
+
+            public override async ValueTask<int> NonQueryExecutedAsync(
+                DbCommand command,
+                CommandExecutedEventData eventData,
+                int result,
+                CancellationToken cancellationToken = default)
+            {
+                if (command.CommandText.Contains("UPDATE \"Productos\""))
+                {
+                    await Task.Delay(100, cancellationToken);
+                    Termino = DateTime.Now;
+                }
+                return result;
+            }
         }
 
         private sealed class FalloSimuladoException : Exception

@@ -98,7 +98,7 @@ namespace Veterinaria_AppWeb.Tests
         {
             var entidad = new Producto();
             var formulario = new ProductoViewModel();
-            var vistaCrear = Assert.IsType<ViewResult>(new ProductosController(_base.CrearContexto()).Create());
+            var vistaCrear = Assert.IsType<ViewResult>(Controladores.Productos(_base.CrearContexto()).Create());
 
             Assert.Equal(21m, entidad.AlicuotaIVA);
             Assert.Equal(0m, entidad.CostoNeto);
@@ -300,7 +300,7 @@ namespace Veterinaria_AppWeb.Tests
         {
             var id = Sembrar("Alimento", codigo: "ALI-001", costo: 150.75m, alicuota: 10.5m, stockMinimo: 4, precio: 299.97m);
 
-            var resultado = await new ProductosController(_base.CrearContexto()).Edit(id);
+            var resultado = await Controladores.Productos(_base.CrearContexto()).Edit(id);
 
             AssertCamposNuevos(Modelo(resultado));
         }
@@ -310,7 +310,7 @@ namespace Veterinaria_AppWeb.Tests
         {
             var id = Sembrar("Alimento", codigo: "ALI-001", costo: 150.75m, alicuota: 10.5m, stockMinimo: 4, precio: 299.97m);
 
-            var resultado = await new ProductosController(_base.CrearContexto()).Details(id);
+            var resultado = await Controladores.Productos(_base.CrearContexto()).Details(id);
 
             AssertCamposNuevos(Modelo(resultado));
         }
@@ -332,9 +332,198 @@ namespace Veterinaria_AppWeb.Tests
             }
             Assert.Equal(enLaBase, Assert.Single(Guardados()).AlicuotaIVA.ToString(CultureInfo.InvariantCulture));
 
-            var resultado = await new ProductosController(_base.CrearContexto()).Edit(id);
+            var resultado = await Controladores.Productos(_base.CrearContexto()).Edit(id);
 
             Assert.Equal(opcion, Modelo(resultado).AlicuotaIVA.ToString(CultureInfo.InvariantCulture));
+        }
+
+        // ---------- Stock inicial ----------
+
+        [Fact]
+        public async Task Crear_ConStock_RegistraUnUnicoMovimientoInicial()
+        {
+            var (_, resultado) = await Crear(Formulario("Alimento", p => p.Stock = 8));
+
+            AssertRedirigeAIndex(resultado);
+            var guardado = Assert.Single(Guardados());
+            Assert.Equal(8, guardado.Stock);
+            var movimiento = Assert.Single(Movimientos());
+            Assert.Equal(guardado.Id_Producto, movimiento.Id_Producto);
+            Assert.Equal(TipoMovimientoStock.Inicial, movimiento.Tipo);
+            Assert.Equal("Stock inicial", movimiento.Motivo);
+            Assert.Equal(8, movimiento.Cantidad);
+            Assert.Equal(8, movimiento.StockResultante);
+        }
+
+        [Fact]
+        public async Task Crear_ConStockCero_NoRegistraMovimientos()
+        {
+            var (_, resultado) = await Crear(Formulario("Alimento", p => p.Stock = 0));
+
+            AssertRedirigeAIndex(resultado);
+            Assert.Equal(0, Assert.Single(Guardados()).Stock);
+            Assert.Empty(Movimientos());
+        }
+
+        [Fact]
+        public async Task Crear_FallaElGuardadoDelMovimiento_NoQuedaNadaYVuelveAlFormularioConError()
+        {
+            var falla = new FallaAlGuardarCuando(FallaAlGuardarCuando.SeAgregaUnMovimiento);
+            var controlador = Controladores.Productos(_base.CrearContexto(falla));
+
+            var resultado = await controlador.Create(Formulario("Alimento", p => p.Stock = 8));
+
+            Assert.True(falla.SeEjecuto, "No se llegó a simular la falla al guardar el movimiento.");
+            Assert.Equal(8, Modelo(resultado).Stock);
+            var error = Assert.Single(controlador.ModelState[""]!.Errors);
+            Assert.Contains("Error al crear el producto", error.ErrorMessage);
+            Assert.Empty(Guardados());
+            Assert.Empty(Movimientos());
+        }
+
+        // ---------- El stock no se edita ----------
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(999)]
+        [InlineData(-5)]
+        public async Task Editar_ConOtroStock_LoIgnoraYGuardaLosDemasCampos(int stockRecibido)
+        {
+            var id = Sembrar("Alimento");
+
+            var (_, resultado) = await Editar(Formulario("Alimento premium", p =>
+            {
+                p.Id_Producto = id;
+                p.Stock = stockRecibido;
+                p.Precio = 299.97m;
+            }));
+
+            AssertRedirigeAIndex(resultado);
+            var guardado = Assert.Single(Guardados());
+            Assert.Equal(10, guardado.Stock);
+            Assert.Equal("Alimento premium", guardado.Nombre);
+            Assert.Equal(299.97m, guardado.Precio);
+            Assert.Empty(Movimientos());
+        }
+
+        [Fact]
+        public async Task Editar_ConErrorDeStockEnElModelState_GuardaIgual()
+        {
+            var id = Sembrar("Alimento");
+            var controlador = Controladores.Productos(_base.CrearContexto());
+            controlador.ModelState.AddModelError("Stock", "El stock es obligatorio");
+
+            var resultado = await controlador.Edit(id,
+                Formulario("Alimento premium", p => p.Id_Producto = id));
+
+            AssertRedirigeAIndex(resultado);
+            Assert.Equal("Alimento premium", Assert.Single(Guardados()).Nombre);
+        }
+
+        [Fact]
+        public async Task Editar_ConNombreRepetido_VuelveAlFormularioConElStockDeLaBase()
+        {
+            Sembrar("Collar");
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Editar(Formulario("Collar", p =>
+            {
+                p.Id_Producto = id;
+                p.Stock = 999;
+            }));
+
+            Assert.Equal(10, Modelo(resultado).Stock);
+            Assert.False(controlador.ModelState.IsValid);
+        }
+
+        [Fact]
+        public async Task Editar_ProductoInexistente_DevuelveNotFound()
+        {
+            var (_, resultado) = await Editar(Formulario("Alimento", p => p.Id_Producto = 9999));
+
+            Assert.IsType<NotFoundResult>(resultado);
+            Assert.Empty(Guardados());
+        }
+
+        [Fact]
+        public async Task Editar_OtraOperacionCambiaElStockAntesDeGuardar_NoLoPisa()
+        {
+            var id = Sembrar("Alimento");
+            var cambio = new CambioDeStockAntesDeGuardar(id, 3);
+
+            var resultado = await Controladores.Productos(_base.CrearContexto(cambio))
+                .Edit(id, Formulario("Alimento premium", p => p.Id_Producto = id));
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            AssertRedirigeAIndex(resultado);
+            var guardado = Assert.Single(Guardados());
+            Assert.Equal("Alimento premium", guardado.Nombre);
+            Assert.Equal(3, guardado.Stock);
+        }
+
+        [Fact]
+        public async Task Desactivar_OtraOperacionCambiaElStockAntesDeGuardar_NoLoPisa()
+        {
+            var id = Sembrar("Alimento");
+            var cambio = new CambioDeStockAntesDeGuardar(id, 3);
+
+            var resultado = await Controladores.Productos(_base.CrearContexto(cambio)).DeleteConfirmed(id);
+
+            Assert.True(cambio.SeEjecuto, "No se llegó a simular el cambio de stock.");
+            AssertRedirigeAIndex(resultado);
+            var guardado = Assert.Single(Guardados());
+            Assert.False(guardado.Activo);
+            Assert.Equal(3, guardado.Stock);
+        }
+
+        // ---------- Reponer ----------
+
+        [Theory]
+        [InlineData(true, 5, 15, 5)]
+        [InlineData(false, 25, 25, 15)]
+        [InlineData(false, 4, 4, -6)]
+        public async Task Reponer_CambiaElStockYRegistraUnAjuste(
+            bool sumar, int cantidad, int stockFinal, int diferencia)
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Reponer(id, cantidad, sumar);
+
+            AssertRedirigeAIndex(resultado);
+            Assert.Equal(stockFinal, Assert.Single(Guardados()).Stock);
+            var movimiento = Assert.Single(Movimientos());
+            Assert.Equal(id, movimiento.Id_Producto);
+            Assert.Equal(TipoMovimientoStock.Ajuste, movimiento.Tipo);
+            Assert.Equal("Reposición manual", movimiento.Motivo);
+            Assert.Equal(diferencia, movimiento.Cantidad);
+            Assert.Equal(stockFinal, movimiento.StockResultante);
+            Assert.Equal($"✅ Se actualizó el stock de Alimento. Stock actual: {stockFinal}",
+                controlador.TempData["SuccessMessage"]);
+        }
+
+        [Fact]
+        public async Task Reponer_ReemplazandoConElMismoValor_NoRegistraMovimiento()
+        {
+            var id = Sembrar("Alimento");
+
+            var (controlador, resultado) = await Reponer(id, 10, sumar: false);
+
+            AssertRedirigeAIndex(resultado);
+            Assert.Equal(10, Assert.Single(Guardados()).Stock);
+            Assert.Empty(Movimientos());
+            Assert.Equal("✅ Se actualizó el stock de Alimento. Stock actual: 10",
+                controlador.TempData["SuccessMessage"]);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Reponer_ProductoInexistente_DevuelveNotFound(bool sumar)
+        {
+            var (_, resultado) = await Reponer(9999, 5, sumar);
+
+            Assert.IsType<NotFoundResult>(resultado);
+            Assert.Empty(Movimientos());
         }
 
         // ---------- Preparación ----------
@@ -380,19 +569,26 @@ namespace Veterinaria_AppWeb.Tests
 
         private async Task<(ProductosController, IActionResult)> Crear(ProductoViewModel formulario)
         {
-            var controlador = new ProductosController(_base.CrearContexto());
+            var controlador = Controladores.Productos(_base.CrearContexto());
             return (controlador, await controlador.Create(formulario));
         }
 
         private async Task<(ProductosController, IActionResult)> Editar(ProductoViewModel formulario)
         {
-            var controlador = new ProductosController(_base.CrearContexto());
+            var controlador = Controladores.Productos(_base.CrearContexto());
             return (controlador, await controlador.Edit(formulario.Id_Producto, formulario));
+        }
+
+        private async Task<(ProductosController, IActionResult)> Reponer(int id, int cantidad, bool sumar)
+        {
+            var controlador = Controladores.Productos(_base.CrearContexto());
+            var formulario = new ReposicionStockViewModel { Id_Producto = id, Cantidad = cantidad, Sumar = sumar };
+            return (controlador, await controlador.Reponer(formulario));
         }
 
         private async Task<List<ProductoViewModel>> Listar(string? busqueda)
         {
-            var resultado = await new ProductosController(_base.CrearContexto()).Index(busqueda, null);
+            var resultado = await Controladores.Productos(_base.CrearContexto()).Index(busqueda, null);
             var vista = Assert.IsType<ViewResult>(resultado);
             return Assert.IsType<List<ProductoViewModel>>(vista.Model);
         }
@@ -403,6 +599,12 @@ namespace Veterinaria_AppWeb.Tests
         {
             using var contexto = _base.CrearContexto();
             return contexto.Productos.ToList();
+        }
+
+        private List<MovimientoStock> Movimientos()
+        {
+            using var contexto = _base.CrearContexto();
+            return contexto.MovimientosStock.OrderBy(m => m.Id_MovimientoStock).ToList();
         }
 
         private static ProductoViewModel Modelo(IActionResult resultado)

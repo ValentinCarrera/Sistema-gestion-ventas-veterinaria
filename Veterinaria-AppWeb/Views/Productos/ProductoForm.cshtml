@@ -20,11 +20,19 @@
     <span asp-validation-for="Categoria" class="text-danger"></span>
 </div>
 
-<div class="mb-3">
-    <label asp-for="Stock" class="form-label"></label>
-    <input asp-for="Stock" class="form-control" type="number" step="1" min="0" />
-    <span asp-validation-for="Stock" class="text-danger"></span>
-</div>
+@* El stock solo se carga en productos nuevos: al editar es informativo y el servidor ignora el que llegue. *@
+@if (Model.Id_Producto == 0)
+{
+    <div class="mb-3">
+        <label asp-for="Stock" class="form-label"></label>
+        <input asp-for="Stock" class="form-control" type="number" step="1" min="0" />
+        <span asp-validation-for="Stock" class="text-danger"></span>
+    </div>
+}
+else
+{
+    <p><strong>Stock actual:</strong> @Model.Stock</p>
+}
 
 <div class="mb-3">
     <label asp-for="StockMinimo" class="form-label"></label>
