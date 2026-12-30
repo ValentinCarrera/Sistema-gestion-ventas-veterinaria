@@ -15,13 +15,13 @@
 </div>
 
 <div class="row g-4">
-    <!-- Productos con bajo stock -->
+    <!-- Productos bajo el mínimo -->
     <div class="col-lg-6">
-        <h4 class="mb-3 text-danger">⚠ Productos con bajo stock</h4>
-        @if (!Model.ProductosBajoStock.Any())
+        <h4 class="mb-3 text-danger">⚠ Productos bajo el mínimo</h4>
+        @if (!Model.ProductosBajoMinimo.Any())
         {
             <div class="alert alert-success small">
-                Todos los productos tienen stock suficiente.
+                Ningún producto está bajo el mínimo.
             </div>
         }
         else
@@ -31,20 +31,26 @@
                     <tr>
                         <th>Producto</th>
                         <th class="text-end">Stock</th>
+                        <th class="text-end">Mínimo</th>
+                        <th class="text-end">Faltante</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var p in Model.ProductosBajoStock)
+                    @foreach (var p in Model.ProductosBajoMinimo)
                     {
                         <tr>
                             <td>@p.Nombre</td>
-                            <td class="text-end fw-bold @(p.Stock <= 5 ? "text-danger" : "text-warning")">
-                                @p.Stock
-                            </td>
+                            <td class="text-end">@p.Stock</td>
+                            <td class="text-end">@p.StockMinimo</td>
+                            <td class="text-end fw-bold text-danger">@p.Faltante</td>
                         </tr>
                     }
                 </tbody>
             </table>
+            @if (Model.TotalBajoMinimo > Model.ProductosBajoMinimo.Count)
+            {
+                <p class="text-muted small">Mostrando @Model.ProductosBajoMinimo.Count de @Model.TotalBajoMinimo</p>
+            }
         }
     </div>
 

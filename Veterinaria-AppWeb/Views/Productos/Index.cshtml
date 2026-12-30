@@ -77,7 +77,13 @@
                     }
                 </td>
                 <td>@p.Categoria</td>
-                <td class="text-end">@p.Stock</td>
+                <td class="text-end">
+                    @if (p.BajoMinimo)
+                    {
+                        <span class="badge bg-danger">Bajo mínimo</span>
+                    }
+                    @p.Stock
+                </td>
                 <td class="text-end">@p.StockMinimo</td>
                 @if (esAdministrador)
                 {
@@ -86,6 +92,7 @@
                 <td class="text-end">@p.Precio.ToString("C")</td>
                 <td>
                     <a class="btn btn-sm btn-info" asp-action="Details" asp-route-id="@p.Id_Producto">Ver</a>
+                    <a class="btn btn-sm btn-secondary" asp-action="Movimientos" asp-route-id="@p.Id_Producto">Movimientos</a>
                     @if (User.IsInRole(Roles.Administrador))
                     {
                         <a class="btn btn-sm btn-warning" asp-action="Edit" asp-route-id="@p.Id_Producto">Editar</a>

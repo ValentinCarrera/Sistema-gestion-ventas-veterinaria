@@ -53,5 +53,7 @@ namespace Veterinaria_AppWeb.ViewModels
 
         // Solo para mostrar el estado: no se edita desde el formulario
         public bool Activo { get; set; } = true;
+
+        public bool BajoMinimo => ReglaBajoMinimo.Cumple(Activo, Stock, StockMinimo);
     }
 }

@@ -13,6 +13,8 @@ namespace Veterinaria_AppWeb.Controllers
 {
     public class HomeController : Controller
     {
+        private const int MaximoBajoMinimo = 10;
+
         private readonly ILogger<HomeController> _logger;       
 
         private readonly VeterinariaContext _context;
@@ -24,10 +26,19 @@ namespace Veterinaria_AppWeb.Controllers
 
         public async Task<IActionResult> Index()
         {
-            // Productos con menor stock
-            var productos = await _context.Productos
-                .OrderBy(p => p.Stock)
-                .Take(10)
+            // Productos bajo el mínimo, primero los de mayor faltante
+            var bajoMinimo = _context.Productos.Where(ReglaBajoMinimo.Filtro);
+            var totalBajoMinimo = await bajoMinimo.CountAsync();
+            var productos = await bajoMinimo
+                .OrderByDescending(p => p.StockMinimo - p.Stock)
+                .ThenBy(p => p.Nombre)
+                .Take(MaximoBajoMinimo)
+                .Select(p => new ProductoBajoMinimoViewModel
+                {
+                    Nombre = p.Nombre,
+                    Stock = p.Stock,
+                    StockMinimo = p.StockMinimo
+                })
                 .ToListAsync();
 
             // Semana actual, de lunes a domingo. DayOfWeek cuenta el domingo como 0:
@@ -46,7 +57,8 @@ namespace Veterinaria_AppWeb.Controllers
 
             var vm = new HomeViewModel
             {
-                ProductosBajoStock = productos,
+                ProductosBajoMinimo = productos,
+                TotalBajoMinimo = totalBajoMinimo,
                 TurnosSemana = turnos
             };
 

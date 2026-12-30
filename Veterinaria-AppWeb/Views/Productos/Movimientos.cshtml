@@ -1,0 +1,126 @@
+﻿@using Veterinaria_AppWeb.Inventario
+@model Veterinaria_AppWeb.ViewModels.MovimientosProductoViewModel
+@{
+    ViewData["Title"] = "Movimientos de stock";
+    var desde = Model.Desde?.ToString("yyyy-MM-dd");
+    var hasta = Model.Hasta?.ToString("yyyy-MM-dd");
+}
+
+<h1>Movimientos de stock</h1>
+
+<div>
+    <p>
+        <strong>Producto:</strong> @Model.Nombre
+        @if (!Model.Activo)
+        {
+            <span class="badge bg-secondary">Inactivo</span>
+        }
+    </p>
+    <p><strong>Stock actual:</strong> @Model.Stock</p>
+    <p><strong>Stock mínimo:</strong> @Model.StockMinimo</p>
+</div>
+
+<form asp-action="Movimientos" asp-route-id="@Model.Id_Producto" method="get" class="row g-3 mb-4">
+    <div class="col-auto">
+        <label for="tipo" class="form-label">Tipo</label>
+        <select id="tipo" name="tipo" class="form-select">
+            <option value="">Todos</option>
+            @foreach (var tipo in Enum.GetValues<TipoMovimientoStock>())
+            {
+                <option value="@tipo" selected="@(tipo == Model.Tipo)">@tipo.ATexto()</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto">
+        <label for="desde" class="form-label">Desde</label>
+        <input type="date" id="desde" name="desde" class="form-control" value="@desde" />
+    </div>
+    <div class="col-auto">
+        <label for="hasta" class="form-label">Hasta</label>
+        <input type="date" id="hasta" name="hasta" class="form-control" value="@hasta" />
+    </div>
+    <div class="col-auto align-self-end">
+        <button type="submit" class="btn btn-primary">Filtrar</button>
+        <a asp-action="Movimientos" asp-route-id="@Model.Id_Producto" class="btn btn-outline-secondary">Limpiar</a>
+    </div>
+</form>
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Fecha</th>
+            <th>Tipo</th>
+            <th class="text-end">Cantidad</th>
+            <th class="text-end">Stock resultante</th>
+            <th>Motivo</th>
+            <th>Referencia</th>
+            <th>Usuario</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var m in Model.Movimientos)
+        {
+            <tr>
+                <td>@m.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                <td>@m.Tipo.ATexto()</td>
+                <td class="text-end">@m.Cantidad.ToString("+0;-0;0")</td>
+                <td class="text-end">@m.StockResultante</td>
+                <td>@m.Motivo</td>
+                <td>
+                    @if (string.IsNullOrEmpty(m.ReferenciaTipo))
+                    {
+                        <text>—</text>
+                    }
+                    else if (m.ReferenciaId == null)
+                    {
+                        @m.ReferenciaTipo
+                    }
+                    else if (m.ReferenciaTipo != ReferenciasStock.Venta)
+                    {
+                        <text>@m.ReferenciaTipo #@m.ReferenciaId</text>
+                    }
+                    else if (m.VentaExiste)
+                    {
+                        <a asp-controller="Ventas" asp-action="Details" asp-route-id="@m.ReferenciaId">Venta #@m.ReferenciaId</a>
+                    }
+                    else
+                    {
+                        <text>Venta #@m.ReferenciaId (eliminada)</text>
+                    }
+                </td>
+                <td>@m.UsuarioNombre</td>
+            </tr>
+        }
+        @if (!Model.Movimientos.Any())
+        {
+            <tr>
+                <td colspan="7" class="text-center">
+                    @(Model.HayFiltros
+                        ? "No hay movimientos para los filtros elegidos."
+                        : "Este producto todavía no tiene movimientos.")
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (Model.TotalPaginas > 1)
+{
+    <nav aria-label="Páginas de movimientos" class="d-flex align-items-center gap-3 mb-3">
+        @if (Model.Pagina > 1)
+        {
+            <a class="btn btn-sm btn-outline-primary" asp-action="Movimientos" asp-route-id="@Model.Id_Producto"
+               asp-route-tipo="@Model.Tipo" asp-route-desde="@desde" asp-route-hasta="@hasta"
+               asp-route-pagina="@(Model.Pagina - 1)">Anterior</a>
+        }
+        <span>Página @Model.Pagina de @Model.TotalPaginas (@Model.TotalMovimientos movimientos)</span>
+        @if (Model.Pagina < Model.TotalPaginas)
+        {
+            <a class="btn btn-sm btn-outline-primary" asp-action="Movimientos" asp-route-id="@Model.Id_Producto"
+               asp-route-tipo="@Model.Tipo" asp-route-desde="@desde" asp-route-hasta="@hasta"
+               asp-route-pagina="@(Model.Pagina + 1)">Siguiente</a>
+        }
+    </nav>
+}
+
+<a asp-action="Index" class="btn btn-secondary">Volver a Productos</a>

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Veterinaria_AppWeb.Data;
@@ -30,7 +31,10 @@ namespace Veterinaria_AppWeb.Tests
         {
             // La base y su esquema existen antes de que arranque el host
             _conexion.Open();
-            var opciones = new DbContextOptionsBuilder<VeterinariaContext>().UseSqlite(_conexion).Options;
+            var opciones = new DbContextOptionsBuilder<VeterinariaContext>()
+                .UseSqlite(_conexion)
+                .ReplaceService<IModelCustomizer, HorarioEnSqlite>()
+                .Options;
             using var contexto = new VeterinariaContext(opciones);
             contexto.Database.EnsureCreated();
         }
@@ -46,7 +50,9 @@ namespace Veterinaria_AppWeb.Tests
                 services.RemoveAll<DbContextOptions<VeterinariaContext>>();
                 services.RemoveAll<DbContextOptions>();
                 services.RemoveAll<VeterinariaContext>();
-                services.AddDbContext<VeterinariaContext>(options => options.UseSqlite(_conexion));
+                services.AddDbContext<VeterinariaContext>(options => options
+                    .UseSqlite(_conexion)
+                    .ReplaceService<IModelCustomizer, HorarioEnSqlite>());
 
                 // Sin claves guardadas en el perfil de Windows
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();

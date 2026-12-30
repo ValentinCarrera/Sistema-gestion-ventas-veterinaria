@@ -16,8 +16,6 @@ namespace Veterinaria_AppWeb.Controllers
 {
     public class VentasController : Controller
     {
-        private const string ReferenciaVenta = "Venta";
-
         private readonly VeterinariaContext _context;
         private readonly StockService _stockService;
 
@@ -192,7 +190,7 @@ namespace Veterinaria_AppWeb.Controllers
                 var cantidad = (int)item.Cantidad; // ya validada contra el stock, que es int
                 var resultado = await _stockService.RegistrarSalidaAsync(
                     item.IdProducto, cantidad, TipoMovimientoStock.Venta,
-                    referenciaTipo: ReferenciaVenta, referenciaId: venta.Id_venta);
+                    referenciaTipo: ReferenciasStock.Venta, referenciaId: venta.Id_venta);
 
                 if (!resultado.Exitoso)
                 {
@@ -277,7 +275,7 @@ namespace Veterinaria_AppWeb.Controllers
             {
                 var resultado = await _stockService.RegistrarEntradaAsync(
                     item.IdProducto, item.Cantidad, TipoMovimientoStock.AnulacionVenta,
-                    referenciaTipo: ReferenciaVenta, referenciaId: venta.Id_venta);
+                    referenciaTipo: ReferenciasStock.Venta, referenciaId: venta.Id_venta);
 
                 if (!resultado.Exitoso)
                 {

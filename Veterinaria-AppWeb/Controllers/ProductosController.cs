@@ -13,6 +13,8 @@ namespace Veterinaria_AppWeb.Controllers
 {
     public class ProductosController : Controller
     {
+        private const int MovimientosPorPagina = 25;
+
         private readonly VeterinariaContext _context;
         private readonly StockService _stockService;
 
@@ -377,6 +379,73 @@ namespace Veterinaria_AppWeb.Controllers
                                  .FirstOrDefaultAsync(p => p.Id_Producto != idExcluido &&
                                                            p.Codigo != null &&
                                                            p.Codigo.ToUpper() == codigoNormalizado);
+        }
+
+        // GET: Productos/Movimientos
+        // Un filtro ilegible llega como null: se trata como sin filtro
+        public async Task<IActionResult> Movimientos(
+            int id, TipoMovimientoStock? tipo, DateTime? desde, DateTime? hasta, int pagina = 1)
+        {
+            var producto = await LeerProductoAsync(id);
+            if (producto == null) return NotFound();
+
+            if (tipo != null && !Enum.IsDefined(tipo.Value)) tipo = null;
+            desde = desde?.Date;
+            hasta = hasta?.Date;
+
+            var query = _context.MovimientosStock.Where(m => m.Id_Producto == id);
+
+            if (tipo != null) query = query.Where(m => m.Tipo == tipo);
+            if (desde != null) query = query.Where(m => m.Fecha >= desde);
+
+            // Incluye el día completo. El último día posible no tiene siguiente ni necesita límite
+            if (hasta != null && hasta < DateTime.MaxValue.Date)
+            {
+                var diaSiguiente = hasta.Value.AddDays(1);
+                query = query.Where(m => m.Fecha < diaSiguiente);
+            }
+
+            var total = await query.CountAsync();
+            var totalPaginas = Math.Max(1, (total + MovimientosPorPagina - 1) / MovimientosPorPagina);
+            pagina = Math.Clamp(pagina, 1, totalPaginas);
+
+            var movimientos = await query
+                .OrderByDescending(m => m.Fecha)
+                .ThenByDescending(m => m.Id_MovimientoStock)
+                .Skip((pagina - 1) * MovimientosPorPagina)
+                .Take(MovimientosPorPagina)
+                .Select(m => new MovimientoStockViewModel
+                {
+                    Id_MovimientoStock = m.Id_MovimientoStock,
+                    Fecha = m.Fecha,
+                    Tipo = m.Tipo,
+                    Cantidad = m.Cantidad,
+                    StockResultante = m.StockResultante,
+                    Motivo = m.Motivo,
+                    ReferenciaTipo = m.ReferenciaTipo,
+                    ReferenciaId = m.ReferenciaId,
+                    // Se resuelve en la misma consulta, no una por fila
+                    VentaExiste = m.ReferenciaTipo == ReferenciasStock.Venta &&
+                                  _context.Ventas.Any(v => v.Id_venta == m.ReferenciaId),
+                    UsuarioNombre = m.UsuarioNombre
+                })
+                .ToListAsync();
+
+            return View(new MovimientosProductoViewModel
+            {
+                Id_Producto = producto.Id_Producto,
+                Nombre = producto.Nombre,
+                Activo = producto.Activo,
+                Stock = producto.Stock,
+                StockMinimo = producto.StockMinimo,
+                Tipo = tipo,
+                Desde = desde,
+                Hasta = hasta,
+                Pagina = pagina,
+                TotalPaginas = totalPaginas,
+                TotalMovimientos = total,
+                Movimientos = movimientos
+            });
         }
 
         // GET: Productos/AjustarStock
