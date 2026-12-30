@@ -1,8 +1,6 @@
 ﻿@model Veterinaria_AppWeb.ViewModels.ReporteMensualViewModel
-@using System.Globalization
 @{
     ViewData["Title"] = "Reporte Mensual";
-    var ars = new CultureInfo("es-AR");
 }
 
 <h1 class="mb-4">Reporte Mensual</h1>
@@ -47,22 +45,22 @@
         {
             <tr>
                 <td>@d.Dia.ToString("dd/MM/yyyy")</td>
-                <td>@d.Total.ToString("C", ars)</td>
-                <td>@d.Efectivo.ToString("C", ars)</td>
-                <td>@d.Debito.ToString("C", ars)</td>
-                <td>@d.Credito.ToString("C", ars)</td>
-                <td>@d.Transferencia.ToString("C", ars)</td>
+                <td>@d.Total.ToString("C")</td>
+                <td>@d.Efectivo.ToString("C")</td>
+                <td>@d.Debito.ToString("C")</td>
+                <td>@d.Credito.ToString("C")</td>
+                <td>@d.Transferencia.ToString("C")</td>
             </tr>
         }
     </tbody>
     <tfoot class="table-secondary fw-bold">
         <tr>
             <td>Total Mes</td>
-            <td>@Model.TotalMes.ToString("C", ars)</td>
-            <td>@Model.TotalEfectivo.ToString("C", ars)</td>
-            <td>@Model.TotalDebito.ToString("C", ars)</td>
-            <td>@Model.TotalCredito.ToString("C", ars)</td>
-            <td>@Model.TotalTransferencia.ToString("C", ars)</td>
+            <td>@Model.TotalMes.ToString("C")</td>
+            <td>@Model.TotalEfectivo.ToString("C")</td>
+            <td>@Model.TotalDebito.ToString("C")</td>
+            <td>@Model.TotalCredito.ToString("C")</td>
+            <td>@Model.TotalTransferencia.ToString("C")</td>
         </tr>
     </tfoot>
 </table>

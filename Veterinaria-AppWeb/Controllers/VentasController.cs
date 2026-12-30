@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Veterinaria_AppWeb.Data;           // <-- tu namespace de DbContext
+using Veterinaria_AppWeb.Inventario;
 using Veterinaria_AppWeb.Models;
 using Veterinaria_AppWeb.ViewModels;
 using System.Collections.Generic;
@@ -16,10 +17,12 @@ namespace Veterinaria_AppWeb.Controllers
     public class VentasController : Controller
     {
         private readonly VeterinariaContext _context;
+        private readonly StockService _stockService;
 
-        public VentasController(VeterinariaContext context)
+        public VentasController(VeterinariaContext context, StockService stockService)
         {
             _context = context;
+            _stockService = stockService;
         }
 
         public async Task<IActionResult> Index(DateTime? fecha)
@@ -161,24 +164,6 @@ namespace Veterinaria_AppWeb.Controllers
             // 4) Guardar todo en una transacción: si algo falla, no queda nada a medias
             await using var transaccion = await _context.Database.BeginTransactionAsync();
 
-            // El descuento se hace en la base y solo si todavía alcanza el stock,
-            // por si otra venta se registró después de la validación anterior
-            foreach (var item in cantidadPorProducto)
-            {
-                var cantidad = (int)item.Cantidad; // ya validada contra el stock, que es int
-                var actualizados = await _context.Productos
-                    .Where(p => p.Id_Producto == item.IdProducto && p.Activo && p.Stock >= cantidad)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock - cantidad));
-
-                if (actualizados == 0)
-                {
-                    await transaccion.RollbackAsync();
-                    ModelState.AddModelError("",
-                        "El stock cambió mientras se registraba la venta. Revise las cantidades e intente de nuevo.");
-                    return RecargarYVolver(vm);
-                }
-            }
-
             var venta = new Venta
             {
                 Fecha = DateTime.Now,
@@ -194,8 +179,28 @@ namespace Veterinaria_AppWeb.Controllers
                 }).ToList()
             };
 
+            // Primero la venta: los movimientos de stock guardan su Id
             _context.Ventas.Add(venta);
             await _context.SaveChangesAsync();
+
+            // El descuento se hace solo si todavía alcanza el stock,
+            // por si otra venta se registró después de la validación anterior
+            foreach (var item in cantidadPorProducto)
+            {
+                var cantidad = (int)item.Cantidad; // ya validada contra el stock, que es int
+                var resultado = await _stockService.RegistrarSalidaAsync(
+                    item.IdProducto, cantidad, TipoMovimientoStock.Venta,
+                    referenciaTipo: ReferenciasStock.Venta, referenciaId: venta.Id_venta);
+
+                if (!resultado.Exitoso)
+                {
+                    await transaccion.RollbackAsync();
+                    ModelState.AddModelError("",
+                        "El stock cambió mientras se registraba la venta. Revise las cantidades e intente de nuevo.");
+                    return RecargarYVolver(vm);
+                }
+            }
+
             await transaccion.CommitAsync();
 
             return RedirectToAction(nameof(Index));
@@ -256,23 +261,50 @@ namespace Veterinaria_AppWeb.Controllers
 
             if (venta == null) return NotFound();
 
-            // Reponer stock al eliminar
-            foreach (var d in venta.Detalles)
+            var cantidadPorProducto = venta.Detalles
+                .Where(d => d.Id_producto.HasValue)
+                .GroupBy(d => d.Id_producto!.Value)
+                .Select(g => new { IdProducto = g.Key, Cantidad = g.Sum(d => d.Cantidad) })
+                .OrderBy(x => x.IdProducto)
+                .ToList();
+
+            // Reponer el stock y eliminar la venta: se guarda todo o nada
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+
+            foreach (var item in cantidadPorProducto)
             {
-                if (d.Id_producto.HasValue)
+                var resultado = await _stockService.RegistrarEntradaAsync(
+                    item.IdProducto, item.Cantidad, TipoMovimientoStock.AnulacionVenta,
+                    referenciaTipo: ReferenciasStock.Venta, referenciaId: venta.Id_venta);
+
+                if (!resultado.Exitoso)
                 {
-                    var producto = await _context.Productos
-                        .FirstOrDefaultAsync(p => p.Id_Producto == d.Id_producto.Value);
-                    if (producto != null)
-                    {
-                        producto.Stock += d.Cantidad;
-                    }
+                    throw new InvalidOperationException(
+                        $"No se pudo reponer el stock del producto {item.IdProducto} al eliminar la venta {venta.Id_venta}.");
                 }
             }
 
             _context.DetallesVenta.RemoveRange(venta.Detalles);
             _context.Ventas.Remove(venta);
-            await _context.SaveChangesAsync();
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Deshace también la reposición de stock y sus movimientos
+                await transaccion.RollbackAsync();
+
+                // AnyAsync consulta la base, no las entidades rastreadas
+                if (await _context.Ventas.AnyAsync(v => v.Id_venta == id)) throw;
+
+                // Otra petición eliminó la venta después de la lectura y ya repuso el stock
+                TempData["ErrorMessage"] = "La venta ya había sido eliminada. No se hicieron cambios.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            await transaccion.CommitAsync();
 
             return RedirectToAction(nameof(Index));
         }
@@ -292,7 +324,7 @@ namespace Veterinaria_AppWeb.Controllers
         .Select(p => new SelectListItem
         {
             Value = p.Id_Producto.ToString(),
-            Text = $"{p.Nombre} (Stock: {p.Stock} - ${p.Precio})"
+            Text = $"{p.Nombre} (Stock: {p.Stock} - {p.Precio.ToString("C")})"
         })
         .ToList();
 

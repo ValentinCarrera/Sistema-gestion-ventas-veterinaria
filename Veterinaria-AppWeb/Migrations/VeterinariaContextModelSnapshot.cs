@@ -192,6 +192,56 @@ namespace Veterinaria_AppWeb.Migrations
                     b.ToTable("DetallesVenta");
                 });
 
+            modelBuilder.Entity("Veterinaria_AppWeb.Models.MovimientoStock", b =>
+                {
+                    b.Property<int>("Id_MovimientoStock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id_MovimientoStock"));
+
+                    b.Property<int>("Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Id_Producto")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Motivo")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("ReferenciaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenciaTipo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("StockResultante")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("UsuarioNombre")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id_MovimientoStock");
+
+                    b.HasIndex("Id_Producto", "Fecha");
+
+                    b.ToTable("MovimientosStock");
+                });
+
             modelBuilder.Entity("Veterinaria_AppWeb.Models.Producto", b =>
                 {
                     b.Property<int>("Id_Producto")
@@ -203,10 +253,20 @@ namespace Veterinaria_AppWeb.Migrations
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("AlicuotaIVA")
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<string>("Categoria")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Codigo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("CostoNeto")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -219,7 +279,14 @@ namespace Veterinaria_AppWeb.Migrations
                     b.Property<int>("Stock")
                         .HasColumnType("int");
 
+                    b.Property<int>("StockMinimo")
+                        .HasColumnType("int");
+
                     b.HasKey("Id_Producto");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasFilter("[Codigo] IS NOT NULL");
 
                     b.ToTable("Productos");
                 });
@@ -235,6 +302,9 @@ namespace Veterinaria_AppWeb.Migrations
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<decimal>("AlicuotaIVA")
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<string>("Descripcion")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -243,6 +313,9 @@ namespace Veterinaria_AppWeb.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("PrecioFinal")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id_Servicio");
 
@@ -455,6 +528,17 @@ namespace Veterinaria_AppWeb.Migrations
                     b.Navigation("Servicio");
 
                     b.Navigation("Venta");
+                });
+
+            modelBuilder.Entity("Veterinaria_AppWeb.Models.MovimientoStock", b =>
+                {
+                    b.HasOne("Veterinaria_AppWeb.Models.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("Id_Producto")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Producto");
                 });
 
             modelBuilder.Entity("Veterinaria_AppWeb.Models.Turno", b =>

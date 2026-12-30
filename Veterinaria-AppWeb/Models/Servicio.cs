@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Veterinaria_AppWeb.Models
 {
@@ -13,6 +14,13 @@ namespace Veterinaria_AppWeb.Models
 
         [StringLength(200)]
         public string? Descripcion { get; set; }
+
+        [Column(TypeName = "decimal(5,2)")]
+        public decimal AlicuotaIVA { get; set; } = AlicuotasIVA.General;
+
+        // Precio sugerido, con IVA incluido
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? PrecioFinal { get; set; }
 
         public bool Activo { get; set; } = true;
     }
