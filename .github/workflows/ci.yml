@@ -1,0 +1,32 @@
+name: Compilación y tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar-y-probar:
+    name: Compilar y probar
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v5
+
+      - name: Instalar .NET 8
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restaurar paquetes
+        run: dotnet restore Veterinaria-AppWeb.sln
+
+      - name: Compilar
+        run: dotnet build Veterinaria-AppWeb.sln --configuration Release --no-restore
+
+      # Usan SQLite en memoria: no hace falta SQL Server
+      - name: Correr los tests
+        run: dotnet test Veterinaria-AppWeb.sln --configuration Release --no-build
