@@ -81,6 +81,23 @@ namespace Veterinaria_AppWeb.Tests
         // ---------- Contenido ----------
 
         [Fact]
+        public async Task Encabezado_MuestraElStockActualYElStockMinimoDelProducto()
+        {
+            var id = _fabrica.Guardar(new Producto
+            {
+                Nombre = "Alimento", Categoria = "General", Stock = 37, StockMinimo = 12, Precio = 100m
+            });
+            // El historial dice otro stock: el encabezado muestra el del producto
+            Movimiento(id, "carga", cantidad: 3, resultante: 5);
+            using var cliente = await _fabrica.IniciarSesion(Roles.Empleado);
+
+            var texto = TextoHtml.Normalizar(await Pagina(cliente, id));
+
+            Assert.Equal("37", Regex.Match(texto, @"Stock actual:</strong> ?(-?\d+)").Groups[1].Value);
+            Assert.Equal("12", Regex.Match(texto, @"Stock mínimo:</strong> ?(-?\d+)").Groups[1].Value);
+        }
+
+        [Fact]
         public async Task Fila_MuestraFechaTipoCantidadStockMotivoReferenciaYUsuario()
         {
             var id = Producto();
@@ -159,6 +176,21 @@ namespace Veterinaria_AppWeb.Tests
             var enlace = Assert.Single(Regex.Matches(html, "<a\\b[^>]*href=\"(/Ventas/Details/[^\"]*)\""));
             Assert.Equal($"/Ventas/Details/{v}", enlace.Groups[1].Value);
             Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync(enlace.Groups[1].Value)).StatusCode);
+        }
+
+        [Fact]
+        public async Task Referencia_ConTipoYSinNumero_MuestraSoloElTipoSinEnlace()
+        {
+            var id = Producto();
+            Movimiento(id, "venta", Base.AddMinutes(1), referenciaTipo: "Venta");
+            Movimiento(id, "compra", Base, referenciaTipo: "Compra");
+            using var cliente = await _fabrica.IniciarSesion(Roles.Empleado);
+
+            var html = await Pagina(cliente, id);
+
+            // La celda completa: sin "#" ni "(eliminada)"
+            Assert.Equal(new[] { "Venta", "Compra" }, Filas(html).Select(f => f[5]));
+            Assert.DoesNotContain("/Ventas/Details", html);
         }
 
         [Fact]

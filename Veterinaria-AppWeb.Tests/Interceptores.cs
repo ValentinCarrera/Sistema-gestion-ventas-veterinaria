@@ -142,6 +142,29 @@ namespace Veterinaria_AppWeb.Tests
         }
     }
 
+    // Ejecuta una operación una sola vez, justo antes de abrir la primera transacción: como otra
+    // petición que se confirma entre la lectura y la escritura de quien tiene el interceptor.
+    public sealed class AntesDeLaTransaccion : DbTransactionInterceptor
+    {
+        private readonly Func<Task> _operacion;
+
+        public AntesDeLaTransaccion(Func<Task> operacion) => _operacion = operacion;
+
+        public bool SeEjecuto { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData,
+            InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (!SeEjecuto)
+            {
+                SeEjecuto = true;
+                await _operacion();
+            }
+            return result;
+        }
+    }
+
     // Lee y cambia el stock sin pasar por EF, con la conexión y la transacción en curso
     public static class StockPorSql
     {

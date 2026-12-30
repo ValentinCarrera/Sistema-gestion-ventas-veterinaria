@@ -28,6 +28,9 @@ builder.Services.AddDbContext<VeterinariaContext>(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<StockService>();
 
+// Reloj inyectable, para que los tests puedan fijar la fecha.
+builder.Services.AddSingleton(TimeProvider.System);
+
 builder.Services.AddIdentity<Usuario, IdentityRole>(options =>
     {
         options.Password.RequiredLength = 8;

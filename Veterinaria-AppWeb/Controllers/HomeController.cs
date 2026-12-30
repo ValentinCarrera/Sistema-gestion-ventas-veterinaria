@@ -18,10 +18,13 @@ namespace Veterinaria_AppWeb.Controllers
         private readonly ILogger<HomeController> _logger;       
 
         private readonly VeterinariaContext _context;
-        public HomeController(ILogger<HomeController> logger, VeterinariaContext context)
+        private readonly TimeProvider _reloj;
+
+        public HomeController(ILogger<HomeController> logger, VeterinariaContext context, TimeProvider reloj)
         {
             _context = context;
             _logger = logger;
+            _reloj = reloj;
         }
 
         public async Task<IActionResult> Index()
@@ -43,7 +46,7 @@ namespace Veterinaria_AppWeb.Controllers
 
             // Semana actual, de lunes a domingo. DayOfWeek cuenta el domingo como 0:
             // con (día + 6) % 7 el lunes queda en 0 y el domingo en 6.
-            var hoy = DateTime.Today;
+            var hoy = _reloj.GetLocalNow().Date;
             var diasDesdeLunes = ((int)hoy.DayOfWeek + 6) % 7;
             var inicioSemana = hoy.AddDays(-diasDesdeLunes);
             var inicioSemanaSiguiente = inicioSemana.AddDays(7);

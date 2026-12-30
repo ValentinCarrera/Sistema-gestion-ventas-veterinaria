@@ -10,13 +10,13 @@ namespace Veterinaria_AppWeb.Tests
     public static class Controladores
     {
         public static ProductosController Productos(VeterinariaContext contexto) =>
-            new(contexto, Servicio(contexto))
-            {
-                TempData = new TempDataDictionary(new DefaultHttpContext(), new TempDataSinGuardar())
-            };
+            new(contexto, Servicio(contexto)) { TempData = TempDataNuevo() };
 
         public static VentasController Ventas(VeterinariaContext contexto) =>
-            new(contexto, Servicio(contexto));
+            new(contexto, Servicio(contexto)) { TempData = TempDataNuevo() };
+
+        private static TempDataDictionary TempDataNuevo() =>
+            new(new DefaultHttpContext(), new TempDataSinGuardar());
 
         private static StockService Servicio(VeterinariaContext contexto) =>
             new(contexto, new HttpContextAccessor());

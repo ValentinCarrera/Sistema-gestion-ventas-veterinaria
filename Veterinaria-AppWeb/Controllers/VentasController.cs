@@ -286,7 +286,24 @@ namespace Veterinaria_AppWeb.Controllers
 
             _context.DetallesVenta.RemoveRange(venta.Detalles);
             _context.Ventas.Remove(venta);
-            await _context.SaveChangesAsync();
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Deshace también la reposición de stock y sus movimientos
+                await transaccion.RollbackAsync();
+
+                // AnyAsync consulta la base, no las entidades rastreadas
+                if (await _context.Ventas.AnyAsync(v => v.Id_venta == id)) throw;
+
+                // Otra petición eliminó la venta después de la lectura y ya repuso el stock
+                TempData["ErrorMessage"] = "La venta ya había sido eliminada. No se hicieron cambios.";
+                return RedirectToAction(nameof(Index));
+            }
+
             await transaccion.CommitAsync();
 
             return RedirectToAction(nameof(Index));

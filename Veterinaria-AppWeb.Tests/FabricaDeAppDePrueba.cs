@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -27,6 +28,21 @@ namespace Veterinaria_AppWeb.Tests
 
         public CapturaDeCultura Captura { get; } = new();
 
+        private TimeProvider? _reloj;
+        private bool _arrancada;
+
+        // Opcional. Se asigna antes de usar la app: cualquier acceso a Services o a la base la arranca.
+        public TimeProvider? Reloj
+        {
+            get => _reloj;
+            set => _reloj = _arrancada
+                ? throw new InvalidOperationException("La app ya arrancó: el reloj no se puede cambiar.")
+                : value;
+        }
+
+        // Opcional. Se puede asignar en cualquier momento: se leen al crear cada contexto.
+        public IInterceptor[] Interceptores { get; set; } = Array.Empty<IInterceptor>();
+
         public FabricaDeAppDePrueba()
         {
             // La base y su esquema existen antes de que arranque el host
@@ -47,12 +63,21 @@ namespace Veterinaria_AppWeb.Tests
             // Corre después de los registros de Program.cs
             builder.ConfigureTestServices(services =>
             {
+                _arrancada = true;
+
                 services.RemoveAll<DbContextOptions<VeterinariaContext>>();
                 services.RemoveAll<DbContextOptions>();
                 services.RemoveAll<VeterinariaContext>();
                 services.AddDbContext<VeterinariaContext>(options => options
                     .UseSqlite(_conexion)
-                    .ReplaceService<IModelCustomizer, HorarioEnSqlite>());
+                    .ReplaceService<IModelCustomizer, HorarioEnSqlite>()
+                    .AddInterceptors(Interceptores));
+
+                if (Reloj != null)
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(Reloj);
+                }
 
                 // Sin claves guardadas en el perfil de Windows
                 services.AddDataProtection().UseEphemeralDataProtectionProvider();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Veterinaria_AppWeb.Models;
 using Veterinaria_AppWeb.Seguridad;
@@ -92,39 +93,76 @@ namespace Veterinaria_AppWeb.Tests
 
         // ---------- Turnos ----------
 
-        [Fact]
-        public async Task Index_TurnosDeLaSemanaOrdenadosPorDiaYHorario()
+        // La semana sembrada va del lunes 09/03/2026 al domingo 15/03/2026
+        [Theory]
+        [InlineData("2026-03-09T00:00:00")] // lunes, apenas empezado
+        [InlineData("2026-03-09T12:00:00")] // lunes
+        [InlineData("2026-03-11T12:00:00")] // miércoles
+        [InlineData("2026-03-15T00:00:00")] // domingo
+        [InlineData("2026-03-15T23:59:00")] // domingo, último minuto (en UTC ya es lunes)
+        public async Task Index_TurnosDeLaSemanaOrdenadosPorDiaYHorario(string ahora)
         {
-            // De lunes a domingo de la semana actual
-            var lunes = DateTime.Today.AddDays(-(((int)DateTime.Today.DayOfWeek + 6) % 7));
-            var domingo = lunes.AddDays(6);
+            FijarReloj(ahora);
+            SembrarTurnos();
+
+            var turnos = await TurnosDeLaSemana();
+
+            Assert.Equal(
+                new[]
+                {
+                    "09/03/2026 09:00|lunes temprano|123|Baño",
+                    "09/03/2026 12:45|lunes mediodía|123|Baño",
+                    "09/03/2026 15:30|lunes tarde|123|Baño",
+                    "15/03/2026 08:00|domingo|123|Baño"
+                },
+                turnos);
+        }
+
+        [Theory]
+        [InlineData("2026-03-16T00:00:00", "16/03/2026 10:00|semana siguiente|123|Baño")]
+        [InlineData("2026-03-08T23:59:00", "08/03/2026 10:00|semana anterior|123|Baño")]
+        public async Task Index_AlCambiarDeSemana_MuestraLosTurnosDeLaNueva(string ahora, string esperado)
+        {
+            FijarReloj(ahora);
+            SembrarTurnos();
+
+            var turnos = await TurnosDeLaSemana();
+
+            Assert.Equal(new[] { esperado }, turnos);
+        }
+
+        private void SembrarTurnos() =>
             _fabrica.EnBase(c =>
             {
                 var servicio = new Servicio { Nombre = "Baño" };
-                Turno De(string cliente, DateTime dia, int hora, int minuto = 0) => new()
+                Turno De(string cliente, int dia, int hora, int minuto = 0) => new()
                 {
-                    NombreCliente = cliente, Telefono = "123", Dia = dia,
+                    NombreCliente = cliente, Telefono = "123", Dia = new DateTime(2026, 3, dia),
                     Horario = new TimeSpan(hora, minuto, 0), Servicio = servicio
                 };
                 c.Turnos.AddRange(
-                    De("domingo", domingo, 8),
-                    De("lunes tarde", lunes, 15, 30),
-                    De("semana anterior", lunes.AddDays(-1), 10),
-                    De("lunes temprano", lunes, 9),
-                    De("semana siguiente", lunes.AddDays(7), 10),
-                    De("lunes mediodía", lunes, 12, 45));
+                    De("domingo", 15, 8),
+                    De("lunes tarde", 9, 15, 30),
+                    De("semana anterior", 8, 10),
+                    De("lunes temprano", 9, 9),
+                    De("semana siguiente", 16, 10),
+                    De("lunes mediodía", 9, 12, 45));
                 c.SaveChanges();
             });
-            using var clienteHttp = await _fabrica.IniciarSesion(Roles.Empleado);
 
-            var turnos = Tabla(await clienteHttp.GetStringAsync("/"), "Fecha y hora");
+        // La app cree que es esa fecha y hora local. Va antes de sembrar, que ya arranca la app.
+        private void FijarReloj(string ahora) =>
+            _fabrica.Reloj = new RelojFijo(DateTime.Parse(ahora, CultureInfo.InvariantCulture));
 
-            Assert.Equal(
-                new[] { "lunes temprano", "lunes mediodía", "lunes tarde", "domingo" },
-                turnos.Select(f => f[1]));
-            Assert.Equal(lunes.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) + " 09:00",
-                turnos[0][0]);
-            Assert.Equal("Baño", turnos[0][3]);
+        // Filas de la tabla de turnos.
+        // El login se hace con el mismo reloj fijo.
+        private async Task<List<string>> TurnosDeLaSemana()
+        {
+            using var cliente = await _fabrica.IniciarSesion(Roles.Empleado);
+
+            var html = await cliente.GetStringAsync("/");
+
+            return Tabla(html, "Fecha y hora").Select(f => string.Join('|', f)).ToList();
         }
 
         // ---------- Preparación y lectura ----------

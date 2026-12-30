@@ -325,6 +325,79 @@ namespace Veterinaria_AppWeb.Tests
             AssertNoSeGuardoNada();
         }
 
+        [Fact]
+        public async Task EliminarVenta_Inexistente_Devuelve404YNoCambiaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            await Vender("Efectivo", RenglonProducto(alimento, 3, 100m));
+            var idVenta = Assert.Single(VentasGuardadas()).Id_venta;
+
+            var resultado = await Eliminar(idVenta + 1);
+
+            Assert.IsType<NotFoundResult>(resultado);
+            Assert.Equal(7, StockDe(alimento));
+            Assert.Equal(idVenta, Assert.Single(VentasGuardadas()).Id_venta);
+            Assert.Single(Movimientos());
+        }
+
+        [Fact]
+        public async Task EliminarVenta_LaEliminaOtraPeticionDespuesDeLeerla_AvisaYReponeUnaSolaVez()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var collar = CrearProducto("Collar", stock: 5);
+            await Vender("Efectivo",
+                RenglonProducto(alimento, 3, 100m),
+                RenglonProducto(collar, 2, 50m));
+            var idVenta = Assert.Single(VentasGuardadas()).Id_venta;
+            // Antes de la transacción: la otra petición confirma lo suyo y el rollback no lo deshace
+            var otraPeticion = new AntesDeLaTransaccion(async () =>
+                AssertRedirigeAIndex(await Eliminar(idVenta)));
+            var controlador = Controladores.Ventas(_base.CrearContexto(otraPeticion));
+
+            var resultado = await controlador.DeleteConfirmed(idVenta);
+
+            Assert.True(otraPeticion.SeEjecuto, "No se llegó a simular la otra petición.");
+            AssertRedirigeAIndex(resultado);
+            Assert.Equal("La venta ya había sido eliminada. No se hicieron cambios.",
+                controlador.TempData["ErrorMessage"]);
+            Assert.Equal(10, StockDe(alimento));
+            Assert.Equal(5, StockDe(collar));
+            AssertNoSeGuardoNada();
+            Assert.Collection(Movimientos(),
+                m => AssertMovimiento(m, alimento, TipoMovimientoStock.Venta, -3, 7, idVenta),
+                m => AssertMovimiento(m, collar, TipoMovimientoStock.Venta, -2, 3, idVenta),
+                m => AssertMovimiento(m, alimento, TipoMovimientoStock.AnulacionVenta, 3, 10, idVenta),
+                m => AssertMovimiento(m, collar, TipoMovimientoStock.AnulacionVenta, 2, 5, idVenta));
+        }
+
+        [Fact]
+        public async Task EliminarVenta_ConflictoDeConcurrenciaConLaVentaTodaviaExistente_RelanzaYNoCambiaNada()
+        {
+            var alimento = CrearProducto("Alimento", stock: 10);
+            var consulta = CrearServicio("Consulta");
+            await Vender("Efectivo",
+                RenglonProducto(alimento, 3, 100m),
+                RenglonServicio(consulta, 1, 500m));
+            var idVenta = Assert.Single(VentasGuardadas()).Id_venta;
+            // Otra operación borra un renglón ya leído, pero la venta sigue
+            var otraOperacion = new AntesDeLaTransaccion(async () =>
+            {
+                using var otro = _base.CrearContexto();
+                Assert.Equal(1,
+                    await otro.DetallesVenta.Where(d => d.Id_servicio == consulta).ExecuteDeleteAsync());
+            });
+            var controlador = Controladores.Ventas(_base.CrearContexto(otraOperacion));
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => controlador.DeleteConfirmed(idVenta));
+
+            Assert.True(otraOperacion.SeEjecuto, "No se llegó a simular la otra operación.");
+            Assert.False(controlador.TempData.ContainsKey("ErrorMessage"));
+            Assert.Equal(7, StockDe(alimento));
+            Assert.Equal(idVenta, Assert.Single(VentasGuardadas()).Id_venta);
+            Assert.Equal(alimento, Assert.Single(DetallesGuardados()).Id_producto);
+            AssertMovimiento(Assert.Single(Movimientos()), alimento, TipoMovimientoStock.Venta, -3, 7, idVenta);
+        }
+
         // ---------- Movimientos de stock ----------
 
         [Fact]
