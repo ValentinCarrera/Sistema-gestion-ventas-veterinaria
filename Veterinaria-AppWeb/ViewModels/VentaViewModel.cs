@@ -9,7 +9,7 @@ namespace Veterinaria_AppWeb.ViewModels
     {
         public int Id_venta { get; set; }
 
-        [Required]
+        [Required(ErrorMessage = "La fecha es obligatoria")]
         [DataType(DataType.DateTime)]
         public DateTime Fecha { get; set; } = DateTime.Now;
 

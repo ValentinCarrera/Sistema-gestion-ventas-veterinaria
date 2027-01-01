@@ -20,6 +20,10 @@ builder.Services.AddControllersWithViews(options =>
     var politica = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
     options.Filters.Add(new AuthorizeFilter(politica));
     options.Filters.Add<CambioPasswordObligatorioFilter>();
+
+    // El primero genera data-val-number, que usa la validación en el navegador.
+    options.ModelBindingMessageProvider.SetValueMustBeANumberAccessor(campo => $"El campo {campo} debe ser un número");
+    options.ModelBindingMessageProvider.SetNonPropertyValueMustBeANumberAccessor(() => "El valor debe ser un número");
 });
 builder.Services.AddDbContext<VeterinariaContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("VeterinariaConnection")));

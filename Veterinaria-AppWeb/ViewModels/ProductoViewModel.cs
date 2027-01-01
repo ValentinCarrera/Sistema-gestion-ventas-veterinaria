@@ -12,11 +12,11 @@ namespace Veterinaria_AppWeb.ViewModels
         public string? Codigo { get; set; }
 
         [Required(ErrorMessage = "El nombre es obligatorio")]
-        [StringLength(100)]
+        [StringLength(100, ErrorMessage = "El nombre no puede superar los 100 caracteres")]
         public string? Nombre { get; set; }
 
         [Required(ErrorMessage = "La categoría es obligatoria")]
-        [StringLength(50)]
+        [StringLength(50, ErrorMessage = "La categoría no puede superar los 50 caracteres")]
         public string? Categoria { get; set; }
 
         [Required(ErrorMessage = "El stock es obligatorio")]

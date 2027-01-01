@@ -18,13 +18,13 @@ namespace Veterinaria_AppWeb.ViewModels
     public class UsuarioCrearViewModel
     {
         [Required(ErrorMessage = "El usuario es obligatorio.")]
-        [StringLength(50)]
+        [StringLength(50, ErrorMessage = "El usuario no puede superar los 50 caracteres.")]
         [RegularExpression(@"^[a-zA-Z0-9._@+-]+$", ErrorMessage = "Solo letras, números y los caracteres . _ @ + - (sin espacios).")]
         [Display(Name = "Usuario")]
         public string? UserName { get; set; }
 
         [Required(ErrorMessage = "El nombre es obligatorio.")]
-        [StringLength(100)]
+        [StringLength(100, ErrorMessage = "El nombre no puede superar los 100 caracteres.")]
         [Display(Name = "Nombre completo")]
         public string? NombreCompleto { get; set; }
 
@@ -53,7 +53,7 @@ namespace Veterinaria_AppWeb.ViewModels
         public string? UserName { get; set; }
 
         [Required(ErrorMessage = "El nombre es obligatorio.")]
-        [StringLength(100)]
+        [StringLength(100, ErrorMessage = "El nombre no puede superar los 100 caracteres.")]
         [Display(Name = "Nombre completo")]
         public string? NombreCompleto { get; set; }
 
