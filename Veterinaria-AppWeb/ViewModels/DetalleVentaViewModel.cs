@@ -14,11 +14,11 @@ namespace Veterinaria_AppWeb.ViewModels
         [Display(Name = "Servicio")]
         public int? Id_servicio { get; set; }   // null si se elige producto
 
-        [Required]
+        [Required(ErrorMessage = "La cantidad es obligatoria")]
         [Range(1, int.MaxValue, ErrorMessage = "Cantidad mínima 1")]
         public int Cantidad { get; set; } = 1;
 
-        [Required]
+        [Required(ErrorMessage = "El precio unitario es obligatorio")]
         [Range(typeof(decimal), "0.01", "9999999999", ErrorMessage = "Ingrese un precio válido")]
         [Display(Name = "Precio Unitario")]
         public decimal PrecioUnitario { get; set; }

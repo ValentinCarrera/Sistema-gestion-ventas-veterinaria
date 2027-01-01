@@ -10,12 +10,12 @@ namespace Veterinaria_AppWeb.ViewModels
         public int Id_Turno { get; set; }
 
         [Required(ErrorMessage = "El nombre del cliente es obligatorio")]
-        [StringLength(100)]
+        [StringLength(100, ErrorMessage = "El nombre del cliente no puede superar los 100 caracteres")]
         [Display(Name = "Nombre")]
         public string NombreCliente { get; set; }
 
         [Required(ErrorMessage = "El teléfono es obligatorio")]
-        [StringLength(20)]
+        [StringLength(20, ErrorMessage = "El teléfono no puede superar los 20 caracteres")]
         [Display(Name = "Teléfono")]
         public string Telefono { get; set; }
 
